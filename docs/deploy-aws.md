@@ -74,6 +74,19 @@ other path, leaving the rest of the name free for a later web UI.
 terraform init
 ```
 
+Terraform runs on your machine but calls the AWS API, so the AWS provider needs your
+AWS credentials. Signing in with `aws login` is not enough on its own: the provider
+version pinned in `versions.tf` (5.x) does not read the `login_session` that `aws login`
+writes, and fails with "No valid credential sources found". Export the CLI's temporary
+credentials into the shell first:
+
+```bash
+eval "$(aws configure export-credentials --format env)"
+```
+
+These expire; run the line again in each new shell, or when the error comes back.
+Access keys from `aws configure` work without this step.
+
 ```bash
 terraform apply
 ```
