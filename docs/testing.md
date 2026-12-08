@@ -1,7 +1,8 @@
 # Testing and troubleshooting
 
-Status: none of these have been run yet (2026-12-08). Update [status.md](status.md) as
-they pass.
+Status: section 2 passes (automated tests and `curl`, 2026-12-08). Section 3 passes in
+simulation (see "Simulated device", 2026-12-08); none of it has run on hardware yet.
+Update [status.md](status.md) as checks pass.
 
 In the commands below, set `SERVER`, `DEVICE_TOKEN` and `ADMIN_TOKEN` in your shell first.
 
@@ -47,6 +48,48 @@ curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: applica
 5. **Power loss.** Unplug and replug the board. It rejoins Wi-Fi and shows the server's
    current state.
 
+## Simulated device (no hardware)
+
+`arduino/sim/` runs the real, unchanged `ReminderLight.ino` on the PC against the real
+server. The test compiles the sketch with g++ against a small fake Arduino layer, starts
+`server/reminder_server.py` on a free local port with a temporary database, then drives the
+simulated board: it advances a virtual clock, presses the button, drops Wi-Fi, stops the
+server and reboots the board.
+
+Needs g++ (any C++17 g++; on Windows, for example
+`winget install BrechtSanders.WinLibs.POSIX.UCRT`). Run from the repo root:
+
+```bash
+python -m unittest discover -s arduino/sim -v
+```
+
+The tests skip if g++ is not on `PATH`; set `CXX` to point at a compiler elsewhere. The build
+goes to `arduino/sim/build/` (gitignored) and uses `arduino/sim/sim_secrets.h`, never your
+real `secrets.h`.
+
+| Fake | Behaves like |
+|------|--------------|
+| `millis()`, `delay()` | Virtual clock: a 10 s poll takes no real time |
+| LED pins | Recorded; the test reads red and green |
+| Button pin | Held or released by the test (active LOW, like `INPUT_PULLUP`) |
+| `WiFi` | Joins after 300 ms virtual time; the test can take it down |
+| `HTTPClient` | Real HTTP/1.1 over TCP to the server, ESP32 error codes (`-1` and so on) |
+| `Serial` | Printed to stdout; the test checks the log lines |
+
+Covered: every check in section 3 (red, button, reset, offline completion, power loss),
+plus a button press when not red, red with no `reminder_id`, a Wi-Fi drop and a wrong
+token.
+
+Not covered: the ESP32's own Wi-Fi, TLS and HTTPClient code, `https://` URLs (the fake
+fails them with `-1`), real timing, the wiring and the LEDs themselves. Those still need
+the hardware checks above. Why simulate this way:
+[decisions/0005-simulate-device-on-pc.md](decisions/0005-simulate-device-on-pc.md).
+
+While Wi-Fi is down, both LEDs blink together (250 ms on, 250 ms off) and a button press
+changes nothing (see [architecture.md](architecture.md)). The simulation checks this,
+including a press held across a rejoin attempt, which the firmware used to accept
+before 2026-12-08.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -57,6 +100,6 @@ curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: applica
 | Light never changes | Wrong `SERVER_URL`, token mismatch, or server unreachable (check serial for `Poll failed, HTTP ...`) |
 | `Poll failed, HTTP 401` | Wrong or missing `DEVICE_TOKEN` |
 | `Unexpected reply: ...` | Server reply is not the shape in [api.md](api.md) |
-| Button does nothing | It only acts while the light is red; check the D4 and GND wiring |
+| Button does nothing | It only acts while the light is red and Wi-Fi is up (both LEDs blinking means no Wi-Fi); check the D4 and GND wiring |
 | Light lags a server change | Normal; the device polls every 10 s |
 | Works on the bench, not in the box | Box too shallow or a wire pulled out; check riser height and re-seat the Nano |

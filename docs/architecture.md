@@ -41,6 +41,9 @@ See [decisions/0001-device-is-a-client.md](decisions/0001-device-is-a-client.md)
    `red` cannot overwrite the local green.
 5. The server records the completion and sets state to `green` (or `off`).
 6. A button press while the light is not red does nothing.
+7. A button press while Wi-Fi is down does nothing, on purpose: both LEDs keep blinking
+   so the user can see something is wrong. See
+   [decisions/0007-ignore-button-while-offline.md](decisions/0007-ignore-button-while-offline.md).
 
 On boot the device runs a short red then green self-test, joins Wi-Fi (both LEDs blink
 while connecting), then starts polling. After power loss it shows whatever the server

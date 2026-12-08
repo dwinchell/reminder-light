@@ -1,0 +1,135 @@
+#!/bin/bash
+# First-boot setup for the reminder light server on Ubuntu 24.04 (arm64).
+# Rendered by Terraform's templatefile(): template values look like $${name}; shell
+# variables are written as $NAME without braces so Terraform leaves them alone.
+# Output goes to /var/log/cloud-init-output.log.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+DATA_DIR=/srv/reminder-light-data
+APP_DIR=/opt/reminder-light
+
+# --- Packages -------------------------------------------------------------------
+# python3 (3.12) runs the server; python3-boto3 reads the tokens from SSM;
+# caddy terminates HTTPS. unattended-upgrades is on by default in Ubuntu cloud images.
+apt-get update
+apt-get install -y python3 python3-boto3 caddy
+systemctl stop caddy
+
+# --- Data volume (persists across instance replacement) ----------------------------
+# Nitro instances expose EBS as NVMe; the by-id link carries the volume id without "-".
+VOL_SERIAL=$(echo "${data_volume_id}" | tr -d '-')
+DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$VOL_SERIAL
+for _ in $(seq 1 120); do
+  [ -e "$DEV" ] && break
+  sleep 5
+done
+if [ ! -e "$DEV" ]; then
+  echo "data volume ${data_volume_id} was not attached after 10 minutes" >&2
+  exit 1
+fi
+
+# Format only a blank volume; a replaced instance reuses the existing filesystem.
+if ! blkid "$DEV" >/dev/null; then
+  mkfs.ext4 -L reminder-data "$DEV"
+fi
+UUID=$(blkid -s UUID -o value "$DEV")
+mkdir -p "$DATA_DIR"
+grep -q "$UUID" /etc/fstab || echo "UUID=$UUID $DATA_DIR ext4 defaults,nofail 0 2" >> /etc/fstab
+mount "$DATA_DIR"
+
+# --- Server user and code --------------------------------------------------------
+id reminder >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin reminder
+
+mkdir -p "$DATA_DIR/db"
+chown reminder:reminder "$DATA_DIR/db"
+chmod 700 "$DATA_DIR/db"
+
+mkdir -p "$APP_DIR"
+echo "${server_py_b64gz}" | base64 -d | gunzip > "$APP_DIR/reminder_server.py"
+chmod 644 "$APP_DIR/reminder_server.py"
+
+# Reads the tokens from SSM Parameter Store into the environment, then runs the
+# server. The tokens are never written to disk.
+cat > /usr/local/bin/reminder-light-start <<'EOF'
+#!/usr/bin/python3
+import os
+
+import boto3
+
+ssm = boto3.client("ssm", region_name="${region}")
+
+
+def get(name):
+    return ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+
+
+os.environ["DEVICE_TOKEN"] = get("${device_token_parameter}")
+os.environ["ADMIN_TOKEN"] = get("${admin_token_parameter}")
+os.execv("/usr/bin/python3", ["python3", "/opt/reminder-light/reminder_server.py"])
+EOF
+chmod 755 /usr/local/bin/reminder-light-start
+
+cat > /etc/systemd/system/reminder-light.service <<'EOF'
+[Unit]
+Description=Reminder light REST server
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/reminder-light-data
+
+[Service]
+User=reminder
+Group=reminder
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DB_PATH=/srv/reminder-light-data/db/reminder_light.db
+ExecStart=/usr/local/bin/reminder-light-start
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/reminder-light-data/db
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# --- Caddy (HTTPS) ---------------------------------------------------------------
+# Keep Caddy's certificates on the data volume so a replaced instance reuses them
+# instead of requesting a new one (Let's Encrypt rate-limits duplicates).
+mkdir -p "$DATA_DIR/caddy"
+cp -an /var/lib/caddy/. "$DATA_DIR/caddy/" 2>/dev/null || true
+chown -R caddy:caddy "$DATA_DIR/caddy"
+grep -q " /var/lib/caddy " /etc/fstab || echo "$DATA_DIR/caddy /var/lib/caddy none bind,nofail,x-systemd.requires-mounts-for=$DATA_DIR 0 0" >> /etc/fstab
+mount /var/lib/caddy
+
+mkdir -p /etc/systemd/system/caddy.service.d
+cat > /etc/systemd/system/caddy.service.d/data-volume.conf <<'EOF'
+[Unit]
+RequiresMountsFor=/var/lib/caddy
+EOF
+
+# acme_ca pins issuance to Let's Encrypt (no ZeroSSL fallback), so the firmware can
+# later pin one known root CA instead of using setInsecure().
+cat > /etc/caddy/Caddyfile <<'EOF'
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+%{ if acme_email != "" ~}
+	email ${acme_email}
+%{ endif ~}
+}
+
+${domain_name} {
+	reverse_proxy 127.0.0.1:8080
+}
+EOF
+
+# --- Start -----------------------------------------------------------------------
+systemctl daemon-reload
+systemctl enable --now reminder-light
+systemctl enable caddy
+systemctl restart caddy
+
+echo "reminder-light setup complete"

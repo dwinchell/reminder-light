@@ -49,6 +49,7 @@ DEVICE_TOKEN=... ADMIN_TOKEN=... python reminder_server.py
 | Breadboard and box assembly | [docs/hardware/assembly.md](docs/hardware/assembly.md) |
 | Firmware setup and behavior | [docs/firmware.md](docs/firmware.md) |
 | Running the server, tokens, scheduling | [docs/server.md](docs/server.md) |
+| Deploying the server to AWS (Terraform) | [docs/deploy-aws.md](docs/deploy-aws.md) |
 | Testing and troubleshooting | [docs/testing.md](docs/testing.md) |
 | What is verified, open items | [docs/status.md](docs/status.md) |
 | Why things are the way they are | [docs/decisions/](docs/decisions/) |

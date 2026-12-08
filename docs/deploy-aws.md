@@ -1,0 +1,122 @@
+# Deploy the server to AWS (EC2, Terraform)
+
+Status: **written, not applied.** The Terraform in `infra/aws/` has not been run against
+an AWS account, and has not been checked with `terraform validate` (Terraform was not
+installed when it was written, 2026-12-08). Why EC2:
+[decisions/0006-host-on-ec2-with-terraform.md](decisions/0006-host-on-ec2-with-terraform.md).
+
+## What it builds
+
+| Resource | Purpose |
+|----------|---------|
+| VPC, public subnet, internet gateway | Own network; does not rely on the default VPC |
+| Security group | Inbound 80 and 443 only. No SSH: shell access is via SSM Session Manager |
+| EC2 `t4g.micro`, Ubuntu 24.04 arm64 | Runs `server/reminder_server.py` (systemd) behind Caddy (HTTPS, Let's Encrypt) |
+| EBS data volume (encrypted, gp3) | SQLite database and Caddy certificates. Survives instance replacement |
+| Elastic IP | Stable address for DNS |
+| Route 53 A record (optional) | Only if `route53_zone_id` is set |
+| Data Lifecycle Manager policy | Daily snapshot of the data volume, 7 kept |
+| IAM role | Session Manager, plus read access to the two token parameters only |
+
+The tokens are not in Terraform. They live in SSM Parameter Store, and the server reads
+them at start, so they never reach `terraform.tfstate` or the instance's disk.
+
+For the server itself (endpoints, configuration), see [server.md](server.md). For costs,
+use the AWS pricing calculator; this repo does not record hosting prices.
+
+## Prerequisites
+
+- An AWS account, with the AWS CLI v2 signed in (`aws sts get-caller-identity` works).
+- Terraform 1.5 or newer.
+- A domain name you control. The device needs a name for HTTPS.
+- For shell access: the AWS Session Manager plugin for the CLI.
+
+## 1. Store the tokens
+
+Run in PowerShell (Git Bash rewrites arguments that start with `/` into Windows paths).
+Each command generates a random token and stores it as a SecureString:
+
+```powershell
+$t = python -c "import secrets; print(secrets.token_hex(32))"; aws ssm put-parameter --region us-east-1 --name /reminder-light/device-token --type SecureString --value $t
+```
+
+```powershell
+$t = python -c "import secrets; print(secrets.token_hex(32))"; aws ssm put-parameter --region us-east-1 --name /reminder-light/admin-token --type SecureString --value $t
+```
+
+Read one back (for the device's `secrets.h` or your scheduler):
+
+```powershell
+aws ssm get-parameter --region us-east-1 --name /reminder-light/device-token --with-decryption --query Parameter.Value --output text
+```
+
+Use the same region as `region` in `terraform.tfvars`.
+
+## 2. Configure
+
+```powershell
+cd infra/aws; Copy-Item terraform.tfvars.example terraform.tfvars
+```
+
+Edit `terraform.tfvars`: set `domain_name`, and `route53_zone_id` if the domain is in
+Route 53. `terraform.tfvars` is gitignored; it holds your server name.
+
+## 3. Apply
+
+```powershell
+terraform init
+```
+
+```powershell
+terraform apply
+```
+
+If you did not set `route53_zone_id`, create an A record for `domain_name` pointing at
+the `public_ip` output. Caddy retries the certificate until DNS resolves.
+
+First boot takes a few minutes (packages, then the certificate). Then check, with the
+admin token from step 1:
+
+```powershell
+curl.exe -s -H "Authorization: Bearer <admin-token>" https://<domain_name>/api/light
+```
+
+Expect `{"state": "off", ...}`. The full check list is in [testing.md](testing.md)
+section 2.
+
+Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output.
+
+## Operating it
+
+Shell on the instance (no SSH):
+
+```powershell
+aws ssm start-session --region us-east-1 --target <instance_id>
+```
+
+| Task | How |
+|------|-----|
+| Server logs | `journalctl -u reminder-light -f` |
+| Caddy logs | `journalctl -u caddy -f` |
+| First-boot log | `/var/log/cloud-init-output.log` |
+| Deploy a server code change | `terraform apply`. The server file is embedded in the instance's user data, so a change replaces the instance (a few minutes offline; the device keeps its last light). Data and IP carry over |
+| Rotate a token | `aws ssm put-parameter ... --overwrite`, then `sudo systemctl restart reminder-light` on the instance, and update the device or scheduler |
+| Move to a newer Ubuntu AMI | `terraform apply -replace=aws_instance.server` (security updates install automatically in between) |
+| Restore data | Create a volume from a snapshot in the same availability zone, with tag `Backup = reminder-light`. Then `terraform state rm aws_ebs_volume.data`, `terraform import aws_ebs_volume.data <new-volume-id>`, `terraform apply -replace=aws_instance.server`. Delete the old volume yourself |
+
+## Tear down
+
+The data volume has `prevent_destroy`, so `terraform destroy` stops with an error rather
+than delete the database. To really remove everything, delete that `lifecycle` block in
+`infra/aws/main.tf` first. Snapshots made by the policy are not deleted by Terraform;
+remove them in the EC2 console. Delete the two SSM parameters with
+`aws ssm delete-parameter`.
+
+## Limits
+
+- One instance in one availability zone. If it is down, the device keeps showing its
+  last state and retries completions (see [api.md](api.md)).
+- The firmware still uses `setInsecure()`. The Caddyfile forces Let's Encrypt as the only
+  CA so the firmware can pin its root later; see
+  [decisions/0003-insecure-tls-for-prototype.md](decisions/0003-insecure-tls-for-prototype.md).
+- Caddy comes from Ubuntu's universe repository, which is older than upstream Caddy.

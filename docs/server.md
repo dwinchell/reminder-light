@@ -1,7 +1,7 @@
 # Server
 
 Status: **built, tested by automated tests only** (16 tests pass on Python 3.10, Windows,
-2026-12-08). Not deployed, not yet tested with the device. The contract is in
+2026-12-08). Not deployed, tested with the device in simulation only ([testing.md](testing.md)). The contract is in
 [api.md](api.md).
 
 `server/reminder_server.py` is a single file using only the Python standard library
@@ -63,6 +63,9 @@ a reverse proxy (Caddy, nginx) or a Cloudflare Tunnel, and keep `HOST=127.0.0.1`
 the proxy can reach it. It must be always on and reachable from the device; the device
 cannot reach a server on your private network unless it is on the same Wi-Fi (in that
 case `http://<lan-ip>:8080` with `HOST=0.0.0.0` works for bench testing, without TLS).
+
+The chosen hosting is one EC2 instance with Caddy, built by Terraform: see
+[deploy-aws.md](deploy-aws.md).
 
 ## Tokens
 

@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (gitignored) and fill in. No tokens go here: they live in
+# SSM Parameter Store (see docs/deploy-aws.md).
+
+region      = "us-east-1"
+domain_name = "light.example.com"
+
+# Optional: a Route 53 hosted zone for domain_name. Leave empty to create the A record
+# yourself, pointing at the public_ip output.
+route53_zone_id = ""
+
+# Optional: Let's Encrypt expiry notices.
+acme_email = ""

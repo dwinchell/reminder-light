@@ -2,9 +2,11 @@
 
 This file is the source of truth for device and server. Change it first, then the code.
 
-Status: **implemented on both sides, not tested together.** The firmware implements the
-device side (compiles, not tested on hardware). The server in `server/` implements the
-server side (automated tests pass, 2026-12-08).
+Status: **implemented on both sides, tested together in simulation only.** The firmware
+implements the device side (compiles, not tested on hardware). The server in `server/`
+implements the server side (automated tests pass, 2026-12-08). The unchanged sketch,
+compiled for the PC, passes the device-and-server tests against the real server
+(2026-12-08, see [testing.md](testing.md)).
 
 ## Conventions
 

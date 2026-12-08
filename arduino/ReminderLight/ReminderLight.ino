@@ -186,7 +186,11 @@ void checkButton() {
     buttonStable = reading;
     if (buttonStable == LOW) {          // pressed
       Serial.println("Button pressed");
-      if (currentState == STATE_RED) {  // mark reminder as done
+      if (WiFi.status() != WL_CONNECTED) {
+        // Deliberate: no state change while offline. The blinking LEDs
+        // tell the user something is wrong. See docs/decisions/0007.
+        Serial.println("Ignored: no WiFi");
+      } else if (currentState == STATE_RED) {  // mark reminder as done
         applyState(STATE_GREEN);
         pendingCompletion = true;
         pendingReminderId = currentReminderId;

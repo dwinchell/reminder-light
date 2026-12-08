@@ -1,0 +1,58 @@
+variable "region" {
+  description = "AWS region."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "name" {
+  description = "Name prefix for every resource."
+  type        = string
+  default     = "reminder-light"
+}
+
+variable "domain_name" {
+  description = "DNS name the device uses, e.g. light.example.com. Caddy gets a Let's Encrypt certificate for it."
+  type        = string
+}
+
+variable "route53_zone_id" {
+  description = "Route 53 hosted zone for domain_name. Leave empty to create the A record yourself at your DNS provider."
+  type        = string
+  default     = ""
+}
+
+variable "acme_email" {
+  description = "Optional contact email for Let's Encrypt expiry notices."
+  type        = string
+  default     = ""
+}
+
+variable "instance_type" {
+  description = "ARM (Graviton) instance type. The AMI lookup is arm64, so keep a 'g' type."
+  type        = string
+  default     = "t4g.micro"
+}
+
+variable "data_volume_size_gb" {
+  description = "Size of the persistent data volume (SQLite database and Caddy certificates)."
+  type        = number
+  default     = 1
+}
+
+variable "snapshot_retain_count" {
+  description = "Number of daily snapshots of the data volume to keep."
+  type        = number
+  default     = 7
+}
+
+variable "device_token_parameter" {
+  description = "SSM Parameter Store name (SecureString) holding DEVICE_TOKEN. Create it before apply."
+  type        = string
+  default     = "/reminder-light/device-token"
+}
+
+variable "admin_token_parameter" {
+  description = "SSM Parameter Store name (SecureString) holding ADMIN_TOKEN. Create it before apply."
+  type        = string
+  default     = "/reminder-light/admin-token"
+}

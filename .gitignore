@@ -17,3 +17,10 @@ build/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Terraform (state can hold resource details; tfvars holds your domain)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
