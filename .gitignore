@@ -1,6 +1,6 @@
 # Local secrets
 secrets.h
-.tokens
+secrets.sh
 
 # Server data and Python caches
 *.db
