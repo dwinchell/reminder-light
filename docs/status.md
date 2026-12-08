@@ -12,7 +12,7 @@ Last updated: 2026-12-08.
 | Wiring and pin assignments | Designed, not tested |
 | Box fit and riser height | Calculated from published sizes, not tested |
 | REST contract ([api.md](api.md)) | Implemented on both sides; device and server not yet tested together |
-| Server (`server/reminder_server.py`) | Built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Not deployed |
+| Server (`server/reminder_server.py`) | Built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Running on the home LAN over plain HTTP; all checks in [testing.md](testing.md) section 2 pass against it (2026-12-08). Not on the internet, no HTTPS |
 | Web app UI | Not built (the server is API only) |
 
 ## Open items
