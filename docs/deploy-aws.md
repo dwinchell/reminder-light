@@ -54,8 +54,19 @@ Use the same region as `region` in `terraform.tfvars`.
 cd infra/aws && cp terraform.tfvars.example terraform.tfvars
 ```
 
-Edit `terraform.tfvars`: set `domain_name`, and `route53_zone_id` if the domain is in
-Route 53. `terraform.tfvars` is gitignored; it holds your server name.
+Edit `terraform.tfvars`: set `domain_name` (a subdomain such as `light.example.com`), and
+`route53_zone_id` if the parent domain is in Route 53. `terraform.tfvars` is gitignored;
+it holds your server name. Find the zone id with:
+
+```bash
+aws route53 list-hosted-zones-by-name --dns-name example.com --max-items 1 --query "HostedZones[0].Id" --output text
+```
+
+Use the part after `/hostedzone/`. Terraform then creates the subdomain's A record in that
+zone; the zone's other records are not touched.
+
+Caddy serves the REST API under `https://<domain_name>/api/` and answers 404 for every
+other path, leaving the rest of the name free for a later web UI.
 
 ## 3. Apply
 
@@ -80,7 +91,9 @@ curl -s -H "Authorization: Bearer <admin-token>" https://<domain_name>/api/light
 Expect `{"state": "off", ...}`. The full check list is in [testing.md](testing.md)
 section 2.
 
-Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output.
+Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output (the origin, without
+`/api`; the firmware adds the path). The `api_base_url` output is the base for scripts and
+a scheduler.
 
 ## Operating it
 

@@ -10,7 +10,10 @@ compiled for the PC, passes the device-and-server tests against the real server
 
 ## Conventions
 
-- Base URL: `SERVER_URL` (no trailing slash), HTTPS in practice.
+- Base URL: `SERVER_URL` (no trailing slash), HTTPS in practice. Every endpoint is under
+  `/api/`; the firmware appends the full path (`SERVER_URL` + `/api/light`), so
+  `SERVER_URL` is the bare origin, for example `https://light.example.com`. On AWS, the
+  proxy forwards only `/api/*` to the server (see [deploy-aws.md](deploy-aws.md)).
 - Bodies and replies are JSON, UTF-8. The device parser handles flat objects only.
 - Every request sends `Authorization: Bearer <token>`.
 

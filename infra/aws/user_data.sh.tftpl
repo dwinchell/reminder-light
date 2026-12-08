@@ -141,7 +141,15 @@ cat > /etc/caddy/Caddyfile <<'EOF'
 }
 
 ${domain_name} {
-	reverse_proxy 127.0.0.1:8080
+	# The REST API lives under /api/ (docs/api.md). Everything else is left free for a
+	# future web UI and answers 404 for now.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		header Content-Type application/json
+		respond `{"error": "not found"}` 404
+	}
 }
 EOF
 
