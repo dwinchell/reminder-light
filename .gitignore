@@ -1,6 +1,11 @@
 # Local secrets
 secrets.h
 
+# Server data and Python caches
+*.db
+*.db-journal
+__pycache__/
+
 # Arduino build output
 build/
 *.elf
