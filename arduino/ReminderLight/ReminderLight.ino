@@ -12,13 +12,15 @@
 //         body (JSON):           {"reminder_id":"abc123","source":"button"}
 //     (retried until the server accepts it, so no completion is lost)
 //
-// Every request carries the header:  Authorization: Bearer <API_TOKEN>
+// Every request carries the header:  Authorization: Bearer <DEVICE_TOKEN>
+// (the DEVICE token can only read state and report completions)
+// Full contract: docs/api.md
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 
-// ---- Secrets: WIFI_SSID, WIFI_PASS, SERVER_URL, API_TOKEN ----
+// ---- Secrets: WIFI_SSID, WIFI_PASS, SERVER_URL, DEVICE_TOKEN ----
 // Copy secrets.h.example to secrets.h (next to this file) and fill it in.
 // secrets.h is gitignored so credentials never get committed.
 #include "secrets.h"
@@ -105,7 +107,7 @@ void beginRequest(HTTPClient& http, const String& url) {
     http.begin(plainClient, url);
   }
   http.setTimeout(8000);
-  http.addHeader("Authorization", String("Bearer ") + API_TOKEN);
+  http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
 }
 
 // Ask the server what the light should show.
