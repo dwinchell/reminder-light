@@ -13,14 +13,14 @@ Last updated: 2026-12-08.
 | Box fit and riser height | Calculated from published sizes, not tested |
 | REST contract ([api.md](api.md)) | Implemented on both sides. Device and server tested together in simulation: the real sketch compiled for the PC with g++ 16.2 passes 11 tests against the real server (2026-12-08, Windows). Not tested with the real board |
 | Server (`server/reminder_server.py`) | Built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Running on the home LAN over plain HTTP; all checks in [testing.md](testing.md) section 2 pass against it (2026-12-08). Not on the internet, no HTTPS |
-| AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08. Boot script renders and passes `bash -n`; `terraform validate` not run (Terraform not installed); never applied |
+| AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08. `terraform validate` and `fmt -check` pass (Terraform 1.17.2); boot script renders and passes `bash -n`. Never applied |
 | Web app UI | Not built (the server is API only) |
 
 ## Open items
 
 - Confirm the SparkFun resistor quantity (2 or 4) from the order email. The build needs 2.
 - Build a web app UI (or scheduler) on top of the server; for now use `curl` or cron.
-- Deploy the server to AWS: install Terraform, `terraform validate`, then follow
+- Deploy the server to AWS: follow
   [deploy-aws.md](deploy-aws.md) (hosting chosen 2026-12-08, see
   [decisions/0006-host-on-ec2-with-terraform.md](decisions/0006-host-on-ec2-with-terraform.md)).
 - Test everything in [testing.md](testing.md) once the parts arrive.

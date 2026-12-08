@@ -1,8 +1,8 @@
 # Deploy the server to AWS (EC2, Terraform)
 
-Status: **written, not applied.** The Terraform in `infra/aws/` has not been run against
-an AWS account, and has not been checked with `terraform validate` (Terraform was not
-installed when it was written, 2026-12-08). Why EC2:
+Status: **validated, not applied.** `terraform validate` and `terraform fmt -check` pass
+(Terraform 1.17.2, AWS provider 5.100.0, 2026-12-08). It has never been applied to an AWS
+account, so the boot script has not run on a real instance. Why EC2:
 [decisions/0006-host-on-ec2-with-terraform.md](decisions/0006-host-on-ec2-with-terraform.md).
 
 ## What it builds
