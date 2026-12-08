@@ -1,9 +1,21 @@
 data "aws_caller_identity" "current" {}
 
-# Latest Ubuntu 24.04 LTS for arm64, published by Canonical. Ubuntu ships Python 3.12
-# (the server needs 3.10+), Caddy (universe), the SSM agent and unattended-upgrades.
-data "aws_ssm_parameter" "ubuntu_ami" {
-  name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+# Latest Fedora Cloud image of var.fedora_version for arm64, published by the Fedora
+# Project (account 125523088429). Python 3, Caddy and boto3 come from Fedora's own
+# repositories. The SSM agent is not preinstalled, so the boot script installs it.
+data "aws_ami" "fedora" {
+  most_recent = true
+  owners      = ["125523088429"]
+
+  filter {
+    name   = "name"
+    values = ["Fedora-Cloud-Base-AmazonEC2.aarch64-${var.fedora_version}-*"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["arm64"]
+  }
 }
 
 locals {
@@ -94,7 +106,7 @@ resource "aws_ebs_volume" "data" {
 # ---------------------------------------------------------------------------
 
 resource "aws_instance" "server" {
-  ami                    = data.aws_ssm_parameter.ubuntu_ami.value
+  ami                    = data.aws_ami.fedora.id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.public.id
   vpc_security_group_ids = [aws_security_group.web.id]
@@ -119,8 +131,8 @@ resource "aws_instance" "server" {
   tags = { Name = var.name }
 
   lifecycle {
-    # A new Ubuntu AMI should not replace the server on every apply. Security updates
-    # arrive through unattended-upgrades; move to a new AMI with
+    # A new Fedora AMI should not replace the server on every apply. Security updates
+    # arrive through dnf5-automatic; move to a new AMI (or Fedora release) with
     # terraform apply -replace=aws_instance.server
     ignore_changes = [ami]
   }

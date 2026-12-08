@@ -33,6 +33,12 @@ variable "instance_type" {
   default     = "t4g.micro"
 }
 
+variable "fedora_version" {
+  description = "Fedora release for the server. Each release gets security updates for about 13 months; raising this and running terraform apply -replace=aws_instance.server moves to a new release."
+  type        = string
+  default     = "45"
+}
+
 variable "data_volume_size_gb" {
   description = "Size of the persistent data volume (SQLite database and Caddy certificates)."
   type        = number

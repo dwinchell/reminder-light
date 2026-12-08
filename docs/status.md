@@ -13,7 +13,7 @@ Last updated: 2026-12-08.
 | Box fit and riser height | Calculated from published sizes, not tested |
 | REST contract ([api.md](api.md)) | Implemented on both sides. Device and server tested together in simulation: the real sketch compiled for the PC with g++ 16.2 passes 11 tests against the real server (2026-12-08, Windows). Not tested with the real board |
 | Server (`server/reminder_server.py`) | Built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Running on the home LAN over plain HTTP; all checks in [testing.md](testing.md) section 2 pass against it (2026-12-08). Not on the internet, no HTTPS |
-| AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08. `terraform validate` and `fmt -check` pass (Terraform 1.17.2); boot script renders and passes `bash -n`. Never applied |
+| AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08, moved from Ubuntu 24.04 to Fedora 45 the same day. `terraform validate` and `fmt -check` pass (Terraform 1.17.2); boot script renders and passes `bash -n`; Fedora 45 arm64 AMIs confirmed in us-east-1. Never applied, so the packages, dnf5-automatic, SELinux settings and the SSM agent install are unchecked on an instance |
 | Web app UI | Not built (the server is API only) |
 
 ## Open items

@@ -1,17 +1,12 @@
 # Deploy the server to AWS (EC2, Terraform)
 
-Status: **validated, not applied.** `terraform validate` and `terraform fmt -check` pass
-(Terraform 1.17.2, AWS provider 5.100.0, 2026-12-08). It has never been applied to an AWS
-account, so the boot script has not run on a real instance. Why EC2:
-[decisions/0006-host-on-ec2-with-terraform.md](decisions/0006-host-on-ec2-with-terraform.md).
-
 ## What it builds
 
 | Resource | Purpose |
 |----------|---------|
 | VPC, public subnet, internet gateway | Own network; does not rely on the default VPC |
 | Security group | Inbound 80 and 443 only. No SSH: shell access is via SSM Session Manager |
-| EC2 `t4g.micro`, Ubuntu 24.04 arm64 | Runs `server/reminder_server.py` (systemd) behind Caddy (HTTPS, Let's Encrypt) |
+| EC2 `t4g.micro`, Fedora 45 Cloud arm64 | Runs `server/reminder_server.py` (systemd) behind Caddy (HTTPS, Let's Encrypt) |
 | EBS data volume (encrypted, gp3) | SQLite database and Caddy certificates. Survives instance replacement |
 | Elastic IP | Stable address for DNS |
 | Route 53 A record (optional) | Only if `route53_zone_id` is set |
@@ -102,7 +97,8 @@ aws ssm start-session --region us-east-1 --target <instance_id>
 | First-boot log | `/var/log/cloud-init-output.log` |
 | Deploy a server code change | `terraform apply`. The server file is embedded in the instance's user data, so a change replaces the instance (a few minutes offline; the device keeps its last light). Data and IP carry over |
 | Rotate a token | `aws ssm put-parameter ... --overwrite`, then `sudo systemctl restart reminder-light` on the instance, and update the device or scheduler |
-| Move to a newer Ubuntu AMI | `terraform apply -replace=aws_instance.server` (security updates install automatically in between) |
+| Apply a kernel update | Updates install daily through `dnf5-automatic`, but the instance does not reboot itself: `sudo systemctl reboot` |
+| Move to a newer Fedora image or release | For a new release, raise `fedora_version` in `terraform.tfvars` first. Then `terraform apply -replace=aws_instance.server`. Do this before the running release reaches end of life (about 13 months after its release) |
 | Restore data | Create a volume from a snapshot in the same availability zone, with tag `Backup = reminder-light`. Then `terraform state rm aws_ebs_volume.data`, `terraform import aws_ebs_volume.data <new-volume-id>`, `terraform apply -replace=aws_instance.server`. Delete the old volume yourself |
 
 ## Tear down
@@ -120,4 +116,6 @@ remove them in the EC2 console. Delete the two SSM parameters with
 - The firmware still uses `setInsecure()`. The Caddyfile forces Let's Encrypt as the only
   CA so the firmware can pin its root later; see
   [decisions/0003-insecure-tls-for-prototype.md](decisions/0003-insecure-tls-for-prototype.md).
-- Caddy comes from Ubuntu's universe repository, which is older than upstream Caddy.
+- The SSM agent is installed from AWS's RPM at first boot (Fedora's image does not
+  include it). AWS does not list Fedora as a supported OS for the agent.
+- SELinux stays enforcing. The boot script labels the data volume and turns on `httpd_can_network_connect` for Caddy; this has not been checked on a real instance.

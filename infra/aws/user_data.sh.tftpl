@@ -1,20 +1,33 @@
 #!/bin/bash
-# First-boot setup for the reminder light server on Ubuntu 24.04 (arm64).
+# First-boot setup for the reminder light server on Fedora Cloud (arm64).
 # Rendered by Terraform's templatefile(): template values look like $${name}; shell
 # variables are written as $NAME without braces so Terraform leaves them alone.
 # Output goes to /var/log/cloud-init-output.log.
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
 
 DATA_DIR=/srv/reminder-light-data
 APP_DIR=/opt/reminder-light
 
+# --- SSM agent (first, so Session Manager works even if a later step fails) --------
+# Fedora's AMIs do not include it. The RPM comes from AWS's regional bucket (AWS
+# publishes it for RHEL-family systems; Fedora is not on AWS's supported list).
+dnf install -y "https://s3.${region}.amazonaws.com/amazon-ssm-${region}/latest/linux_arm64/amazon-ssm-agent.rpm"
+systemctl enable --now amazon-ssm-agent
+
 # --- Packages -------------------------------------------------------------------
-# python3 (3.12) runs the server; python3-boto3 reads the tokens from SSM;
-# caddy terminates HTTPS. unattended-upgrades is on by default in Ubuntu cloud images.
-apt-get update
-apt-get install -y python3 python3-boto3 caddy
-systemctl stop caddy
+# python3 runs the server; python3-boto3 reads the tokens from SSM; caddy terminates
+# HTTPS; e2fsprogs formats the data volume (the root filesystem is btrfs);
+# semanage (policycoreutils-python-utils) labels the data volume for SELinux.
+dnf install -y python3 python3-boto3 caddy e2fsprogs dnf5-plugin-automatic policycoreutils-python-utils
+systemctl stop caddy || true
+
+# Install all updates daily (Fedora does not by default). No automatic reboot.
+# This file overrides /usr/share/dnf5/dnf5-plugins/automatic.conf.
+cat > /etc/dnf/automatic.conf <<'EOF'
+[commands]
+apply_updates = yes
+EOF
+systemctl enable --now dnf5-automatic.timer
 
 # --- Data volume (persists across instance replacement) ----------------------------
 # Nitro instances expose EBS as NVMe; the by-id link carries the volume id without "-".
@@ -37,6 +50,7 @@ UUID=$(blkid -s UUID -o value "$DEV")
 mkdir -p "$DATA_DIR"
 grep -q "$UUID" /etc/fstab || echo "UUID=$UUID $DATA_DIR ext4 defaults,nofail 0 2" >> /etc/fstab
 mount "$DATA_DIR"
+restorecon -R "$DATA_DIR" # SELinux labels for files on the data volume
 
 # --- Server user and code --------------------------------------------------------
 id reminder >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin reminder
@@ -103,6 +117,11 @@ mkdir -p "$DATA_DIR/caddy"
 cp -an /var/lib/caddy/. "$DATA_DIR/caddy/" 2>/dev/null || true
 chown -R caddy:caddy "$DATA_DIR/caddy"
 grep -q " /var/lib/caddy " /etc/fstab || echo "$DATA_DIR/caddy /var/lib/caddy none bind,nofail,x-systemd.requires-mounts-for=$DATA_DIR 0 0" >> /etc/fstab
+# SELinux: label the certificate directory like /var/lib/caddy, and let Caddy connect
+# to the server on 127.0.0.1:8080 and to Let's Encrypt.
+semanage fcontext -a -e /var/lib/caddy "$DATA_DIR/caddy" 2>/dev/null || true
+restorecon -R "$DATA_DIR/caddy"
+setsebool -P httpd_can_network_connect 1
 mount /var/lib/caddy
 
 mkdir -p /etc/systemd/system/caddy.service.d
@@ -125,6 +144,13 @@ ${domain_name} {
 	reverse_proxy 127.0.0.1:8080
 }
 EOF
+
+# The security group is the firewall. If firewalld runs on the image, open the web
+# ports there too.
+if systemctl is-active --quiet firewalld; then
+  firewall-cmd --permanent --add-service=http --add-service=https
+  firewall-cmd --reload
+fi
 
 # --- Start -----------------------------------------------------------------------
 systemctl daemon-reload
