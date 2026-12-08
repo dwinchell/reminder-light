@@ -13,6 +13,7 @@ fetched from a web app over REST, and reports button-press completions back.
 - `arduino/ReminderLight/secrets.h.example` - template for the gitignored `secrets.h`
 - `server/reminder_server.py` - REST server (Python 3.10+, stdlib only, SQLite)
 - `server/test_reminder_server.py` - server tests: `cd server && python -m unittest -v`
+- `server/smoke_test.sh` - smoke test of a deployed server: `SERVER=https://<host> bash server/smoke_test.sh` (see `docs/testing.md`)
 - `arduino/sim/` - fake Arduino layer; runs the real sketch on the PC against the real
   server: `python -m unittest discover -s arduino/sim -v` (needs g++). See `docs/testing.md`
 - `infra/aws/` - Terraform for hosting the server on EC2 (see `docs/deploy-aws.md`); `*.tfvars` and state are gitignored

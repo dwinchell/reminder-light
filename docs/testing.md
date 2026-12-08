@@ -19,7 +19,17 @@ In the commands below, set `SERVER`, `DEVICE_TOKEN` and `ADMIN_TOKEN` in your sh
 ## 2. Server alone
 
 The automated tests (`cd server && python -m unittest -v`) cover the checks below and
-pass (2026-12-08). Repeat them with `curl` against the deployed server:
+pass (2026-12-08). To repeat them, and more, against a deployed server, run
+`server/smoke_test.sh`. It checks TLS, the HTTP redirect, every error code in
+[api.md](api.md) and the red, button, green flow, then restores the light. It reads the
+tokens from `DEVICE_TOKEN` / `ADMIN_TOKEN`, or from SSM if those are unset, and refuses
+to run unless the light is off. It passes 22 checks against the AWS server (2026-12-08).
+
+```bash
+SERVER=https://light.example.com bash server/smoke_test.sh
+```
+
+Or by hand with `curl`:
 
 ```bash
 curl -s -H "Authorization: Bearer $DEVICE_TOKEN" "$SERVER/api/light"
