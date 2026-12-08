@@ -33,29 +33,30 @@ use the AWS pricing calculator; this repo does not record hosting prices.
 
 ## 1. Store the tokens
 
-Run in PowerShell (Git Bash rewrites arguments that start with `/` into Windows paths).
-Each command generates a random token and stores it as a SecureString:
+Each command generates a random token and stores it as a SecureString. On Git Bash for
+Windows, `MSYS_NO_PATHCONV=1` stops it rewriting the `/reminder-light/...` names into
+Windows paths; elsewhere it is harmless.
 
-```powershell
-$t = python -c "import secrets; print(secrets.token_hex(32))"; aws ssm put-parameter --region us-east-1 --name /reminder-light/device-token --type SecureString --value $t
+```bash
+MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-1 --name /reminder-light/device-token --type SecureString --value "$(python -c 'import secrets; print(secrets.token_hex(32))')"
 ```
 
-```powershell
-$t = python -c "import secrets; print(secrets.token_hex(32))"; aws ssm put-parameter --region us-east-1 --name /reminder-light/admin-token --type SecureString --value $t
+```bash
+MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-1 --name /reminder-light/admin-token --type SecureString --value "$(python -c 'import secrets; print(secrets.token_hex(32))')"
 ```
 
 Read one back (for the device's `secrets.h` or your scheduler):
 
-```powershell
-aws ssm get-parameter --region us-east-1 --name /reminder-light/device-token --with-decryption --query Parameter.Value --output text
+```bash
+MSYS_NO_PATHCONV=1 aws ssm get-parameter --region us-east-1 --name /reminder-light/device-token --with-decryption --query Parameter.Value --output text
 ```
 
 Use the same region as `region` in `terraform.tfvars`.
 
 ## 2. Configure
 
-```powershell
-cd infra/aws; Copy-Item terraform.tfvars.example terraform.tfvars
+```bash
+cd infra/aws && cp terraform.tfvars.example terraform.tfvars
 ```
 
 Edit `terraform.tfvars`: set `domain_name`, and `route53_zone_id` if the domain is in
@@ -63,11 +64,11 @@ Route 53. `terraform.tfvars` is gitignored; it holds your server name.
 
 ## 3. Apply
 
-```powershell
+```bash
 terraform init
 ```
 
-```powershell
+```bash
 terraform apply
 ```
 
@@ -77,8 +78,8 @@ the `public_ip` output. Caddy retries the certificate until DNS resolves.
 First boot takes a few minutes (packages, then the certificate). Then check, with the
 admin token from step 1:
 
-```powershell
-curl.exe -s -H "Authorization: Bearer <admin-token>" https://<domain_name>/api/light
+```bash
+curl -s -H "Authorization: Bearer <admin-token>" https://<domain_name>/api/light
 ```
 
 Expect `{"state": "off", ...}`. The full check list is in [testing.md](testing.md)
@@ -90,7 +91,7 @@ Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output.
 
 Shell on the instance (no SSH):
 
-```powershell
+```bash
 aws ssm start-session --region us-east-1 --target <instance_id>
 ```
 

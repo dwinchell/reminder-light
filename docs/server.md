@@ -30,17 +30,9 @@ web UI yet. Why this shape: [decisions/0004-stdlib-python-server.md](decisions/0
 
 ## Run
 
-Bash:
-
 ```bash
 cd server
 DEVICE_TOKEN=... ADMIN_TOKEN=... python reminder_server.py
-```
-
-PowerShell:
-
-```powershell
-cd server; $env:DEVICE_TOKEN="..."; $env:ADMIN_TOKEN="..."; python reminder_server.py
 ```
 
 It logs each request and every state change or completion to stderr.
