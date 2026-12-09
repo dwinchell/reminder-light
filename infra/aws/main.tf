@@ -20,7 +20,7 @@ data "aws_ami" "fedora" {
 
 locals {
   token_parameter_arns = [
-    for p in [var.admin_token_parameter, var.enrollment_token_parameter, var.app_password_parameter] :
+    for p in [var.admin_token_parameter, var.enrollment_token_parameter, var.app_password_parameter, var.vapid_key_parameter] :
     "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${trimprefix(p, "/")}"
   ]
 
@@ -32,15 +32,13 @@ locals {
     admin_token_parameter      = var.admin_token_parameter
     enrollment_token_parameter = var.enrollment_token_parameter
     app_password_parameter     = var.app_password_parameter
+    vapid_key_parameter        = var.vapid_key_parameter
     web_bucket                 = local.web_bucket
-    # The server is copied into the instance at boot. Changing it replaces the instance
-    # (user_data_replace_on_change); the data volume and Elastic IP carry over.
-    server_py_b64gz = base64gzip(file("${path.module}/../../server/reminder_server.py"))
   })
 }
 
 # ---------------------------------------------------------------------------
-# IAM: Session Manager access, plus read access to the three secret parameters only.
+# IAM: Session Manager access, plus read access to the secret parameters only.
 # ---------------------------------------------------------------------------
 
 resource "aws_iam_role" "instance" {

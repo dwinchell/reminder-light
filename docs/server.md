@@ -1,7 +1,8 @@
 # Server
 
 Status: **implements the reminders API ([api-v2.md](api-v2.md), [openapi.yaml](openapi.yaml)),
-tested by automated tests only** (53 tests pass on Python 3.13, Linux, 2026-12-09;
+tested by automated tests only** (70 tests pass on Python 3.13, Linux, 2026-12-09, push
+included;
 `server/smoke_test.sh` passes 36 checks against a local run the same day). Not yet
 deployed: the AWS server still runs the previous version ([api.md](api.md)), and the
 firmware still speaks [api.md](api.md) until it is moved too.
@@ -24,6 +25,11 @@ API only: there is no web UI yet. Why this shape:
   password. After 5 wrong passwords in 15 minutes, logins get 429 until the 15 minutes
   pass. The counter is shared by all clients, because there is one user and the proxy
   hides client addresses.
+- Sends Web Push to every app with a stored subscription whenever the set of firing
+  reminders changes ([api-v2.md](api-v2.md), "Push notifications"), from a background
+  thread so requests never wait on a push service. VAPID JWTs are signed by the
+  `openssl` command (the standard library has no elliptic curves), so push needs
+  `openssl` on the PATH.
 
 A database from the previous version keeps its old `light` and `completions` tables;
 the server ignores them.
@@ -35,15 +41,31 @@ the server ignores them.
 | `ADMIN_TOKEN` | none (required) | For scripts, curl and setup. Can do everything |
 | `ENROLLMENT_TOKEN` | none (required) | Shared by every light's firmware; can only claim. Must differ from the admin token |
 | `APP_PASSWORD` | none (required) | The password apps log in with |
+| `VAPID_PRIVATE_KEY` | none (push off) | P-256 private key, PEM. Without it `GET /api/push/key` answers 503 and nothing is pushed |
+| `VAPID_SUBJECT` | none | Required with the key: `https://<your host>` or `mailto:<address>`. Push services contact it about problems |
 | `DB_PATH` | `server/reminder_light.db` | SQLite file; gitignored |
 | `HOST` | `127.0.0.1` | Use `0.0.0.0` to accept connections from the LAN |
 | `PORT` | `8080` | |
 
 ## Run
 
+Create a push key once, if you want push notifications:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+```
+
 ```bash
 cd server
 ADMIN_TOKEN=... ENROLLMENT_TOKEN=... APP_PASSWORD=... python reminder_server.py
+```
+
+With push:
+
+```bash
+cd server
+VAPID_PRIVATE_KEY="$(cat vapid.pem)" VAPID_SUBJECT=mailto:you@example.com \
+  ADMIN_TOKEN=... ENROLLMENT_TOKEN=... APP_PASSWORD=... python reminder_server.py
 ```
 
 It logs each request, each reminder that fires, is missed or is confirmed, and each
@@ -60,7 +82,10 @@ The tests start the server on a random local port with a temporary database and 
 clock. They cover reminder CRUD and validation, windows (including ones that cross
 midnight, a daylight saving change and other time zones), every state change and event
 in [api-v2.md](api-v2.md), edits mid-window, aggregate status, event filters, every
-token kind's rights, pairing, app login and its rate limit, and restart persistence.
+token kind's rights, pairing, app login and its rate limit, restart persistence, and
+(in `test_push.py`) VAPID signing checked with `openssl`, event paging, and push against
+a fake push service: what triggers a push, its headers, dropping a subscription on 404
+or 410, and one retry on 429 or 5xx.
 For a deployed server, see [testing.md](testing.md).
 
 ## HTTPS and hosting

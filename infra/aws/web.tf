@@ -1,8 +1,9 @@
 # ---------------------------------------------------------------------------
-# Web app delivery (docs/deploy-aws.md, "Web app"). Terraform creates only the
-# places and permissions. The files themselves are deployed by
-# .github/workflows/deploy-web.yml: it uploads web/ to the bucket, then asks the
-# instance (through SSM) to pull them. No AWS keys are stored in GitHub: the
+# Code delivery (docs/deploy-aws.md, "Deploying code"). Terraform creates only
+# the places and permissions. The code itself is deployed by
+# .github/workflows/deploy-web.yml (web/ under web/) and deploy-server.yml (the
+# server under server/): each uploads to the bucket, then asks the instance
+# (through SSM) to pull it. No AWS keys are stored in GitHub: the
 # workflow signs in with GitHub's OIDC token, and only this repo's main branch
 # may assume the deploy role.
 # ---------------------------------------------------------------------------
@@ -10,6 +11,8 @@
 locals {
   web_bucket       = "${var.name}-web-${data.aws_caller_identity.current.account_id}"
   web_prefix       = "web/"
+  server_prefix    = "server/"
+  deploy_prefixes  = [local.web_prefix, local.server_prefix]
   github_oidc      = "token.actions.githubusercontent.com"
   instance_tag     = var.name # the instance's Name tag; the deploy role may only target it
   github_owner     = split("/", var.github_repository)[0]
@@ -64,7 +67,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "web" {
   depends_on = [aws_s3_bucket_versioning.web]
 }
 
-# The instance reads the deployed files.
+# The instance reads the deployed files and server.
 resource "aws_iam_role_policy" "read_web" {
   name = "read-web"
   role = aws_iam_role.instance.id
@@ -76,12 +79,12 @@ resource "aws_iam_role_policy" "read_web" {
         Effect    = "Allow"
         Action    = "s3:ListBucket"
         Resource  = aws_s3_bucket.web.arn
-        Condition = { StringLike = { "s3:prefix" = ["${local.web_prefix}*"] } }
+        Condition = { StringLike = { "s3:prefix" = [for p in local.deploy_prefixes : "${p}*"] } }
       },
       {
         Effect   = "Allow"
         Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.web.arn}/${local.web_prefix}*"
+        Resource = [for p in local.deploy_prefixes : "${aws_s3_bucket.web.arn}/${p}*"]
       },
     ]
   })
@@ -131,17 +134,17 @@ resource "aws_iam_role_policy" "deploy_web" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid       = "ListWebFiles"
+        Sid       = "ListDeployFiles"
         Effect    = "Allow"
         Action    = "s3:ListBucket"
         Resource  = aws_s3_bucket.web.arn
-        Condition = { StringLike = { "s3:prefix" = ["${local.web_prefix}*"] } }
+        Condition = { StringLike = { "s3:prefix" = [for p in local.deploy_prefixes : "${p}*"] } }
       },
       {
-        Sid      = "WriteWebFiles"
+        Sid      = "WriteDeployFiles"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:DeleteObject"]
-        Resource = "${aws_s3_bucket.web.arn}/${local.web_prefix}*"
+        Resource = [for p in local.deploy_prefixes : "${aws_s3_bucket.web.arn}/${p}*"]
       },
       {
         Sid      = "FindServer"
@@ -150,7 +153,7 @@ resource "aws_iam_role_policy" "deploy_web" {
         Resource = "*"
       },
       {
-        # Run the pull script, only on the instance tagged as this server.
+        # Run the pull scripts, only on the instance tagged as this server.
         Sid      = "RunOnServer"
         Effect   = "Allow"
         Action   = "ssm:SendCommand"

@@ -3,8 +3,8 @@
 Status: **agreed 2026-12-08. Implemented by the server code on 2026-12-09** (automated
 tests, not deployed; see [server.md](server.md)). The firmware and the deployed server
 still implement [api.md](api.md). This contract replaces it when they are updated.
-Push notifications and the `before_id` event filter were added on 2026-12-09 and are
-not implemented yet.
+Push notifications and the `before_id` event filter were added and implemented on
+2026-12-09 (server and web app; see [web-app.md](web-app.md) for what was tried).
 
 The API works on reminders, not light colours. Each client (a light, a phone, a browser)
 decides how to show the state.

@@ -15,12 +15,13 @@ Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
 - `arduino/ReminderLight/ReminderLight.ino` - firmware (REST client)
 - `arduino/ReminderLight/secrets.h.example` - template for the gitignored `secrets.h`
 - `server/reminder_server.py` - REST server for the reminders API (Python 3.10+, stdlib only, SQLite)
-- `server/test_reminder_server.py` - server tests: `cd server && python -m unittest -v`
+- `server/test_reminder_server.py`, `server/test_push.py` - server tests: `cd server && python -m unittest -v` (push tests need `openssl`)
 - `server/smoke_test.sh` - smoke test of a deployed server: `SERVER=https://<host> bash server/smoke_test.sh` (see `docs/testing.md`)
 - `arduino/sim/` - fake Arduino layer; runs the real sketch on the PC against the real
   server: `python -m unittest discover -s arduino/sim -v` (needs g++). See `docs/testing.md`
 - `web/` - phone web app (PWA, vanilla JS, no build): `cd web && node --test`. See `docs/web-app.md`
 - `infra/aws/` - Terraform for hosting the server on EC2 (see `docs/deploy-aws.md`); `*.tfvars` and state are gitignored
+- `.github/workflows/` - deploy the server and the web app from `main` (S3 + SSM); Terraform does not ship code
 - `docs/` - all documentation (see README for the index)
 
 ## Hard rules

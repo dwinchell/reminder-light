@@ -734,3 +734,42 @@ body {
 .device__actions .sheet__input {
   flex: 1 1 160px;
 }
+
+/* Push banner on the Now view (shown while notifications are off). */
+.push-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.push-banner[hidden],
+.push-banner__button[hidden] {
+  display: none;
+}
+
+.push-banner__text {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
+.push-banner__button {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 18px;
+  background: var(--accent);
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.push-banner__button:disabled {
+  opacity: 0.6;
+}

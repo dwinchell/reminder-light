@@ -10,7 +10,7 @@ info:
     Status: agreed 2026-12-08. Implemented by the server code 2026-12-09
     (not deployed). The firmware and the deployed server still implement api.md.
     Push (the push tag, Device.push) and the before_id filter were added
-    2026-12-09 and are not implemented yet.
+    and implemented 2026-12-09.
 
     Every operation needs `Authorization: Bearer <token>`, except
     `POST /api/sessions`, where the password is the credential.
@@ -369,6 +369,11 @@ paths:
                     pattern: "^[A-Za-z0-9_-]{87}$"
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "503":
+          description: Push is turned off on this server (no VAPID key configured)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/devices/{device_id}/push:
     parameters:
@@ -380,7 +385,8 @@ paths:
         Tokens: app (own device only), admin. The body is the browser's
         `PushSubscription.toJSON()`; fields other than `endpoint` and `keys`
         (such as `expirationTime`) are ignored. Replaces any earlier
-        subscription of this device. Only `app` devices can have one.
+        subscription of this device. Only `app` devices can have one: a
+        light's id gives 400.
       operationId: putPushSubscription
       requestBody:
         required: true

@@ -29,5 +29,5 @@ share one origin (no CORS, [../api-v2.md](../api-v2.md)), so Caddy serves both.
   replacement.
 - Four repository variables (role ARN, bucket, region, site URL) must be set once after
   `terraform apply`.
-- The server code could later move to the same pipeline, which would free the user data
-  limit.
+- The server code moved to the same pipeline on 2026-12-09:
+  [0011](0011-deploy-server-with-github-actions.md).

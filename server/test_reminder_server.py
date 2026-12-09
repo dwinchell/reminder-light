@@ -45,7 +45,11 @@ class FakeClock:
         self.t += timedelta(**kw)
 
 
-class ServerTest(unittest.TestCase):
+class ServerTestBase(unittest.TestCase):
+    """A server on a free port with a fake clock, and request helpers. No tests."""
+
+    vapid = None  # set to a reminder_server.Vapid to turn push on
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "test.db")
@@ -55,12 +59,17 @@ class ServerTest(unittest.TestCase):
     def _start(self):
         self.httpd = reminder_server.make_server(
             "127.0.0.1", 0, ADMIN, ENROLL, PASSWORD, self.db,
-            clock=self.clock, monotonic=self.clock.monotonic)
+            clock=self.clock, monotonic=self.clock.monotonic, vapid=self.vapid)
+        if self.httpd.push_sender is not None:
+            self.httpd.push_sender.retry_seconds = 0.3
+            self.httpd.push_sender.start()
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
 
     def _stop(self):
+        if self.httpd.push_sender is not None:
+            self.httpd.push_sender.stop()
         self.httpd.shutdown()
         self.httpd.server_close()
         self.httpd.store.close()
@@ -134,6 +143,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.status(), "firing")
         return r
 
+
+class ServerTest(ServerTestBase):
     # ---- reminders CRUD -------------------------------------------------
 
     def test_create_defaults_and_shape(self):
@@ -498,7 +509,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(claim(), (202, {"status": "pending"}))
         devices = self.req("GET", "/api/devices", ADMIN)[1]["devices"]
         self.assertEqual(devices, [{"id": LIGHT_ID, "kind": "light", "name": None, "status": "pending",
-                                    "created_at": "2026-12-08T10:00:00Z", "last_seen_at": None}])
+                                    "created_at": "2026-12-08T10:00:00Z", "last_seen_at": None,
+                                "push": False}])
         status, dev = self.req("POST", f"/api/devices/{LIGHT_ID}/approve", ADMIN, {"name": "Desk"})
         self.assertEqual((status, dev["status"], dev["name"]), (200, "approved", "Desk"))
         self.assertEqual(self.req("POST", f"/api/devices/{LIGHT_ID}/approve", ADMIN,
