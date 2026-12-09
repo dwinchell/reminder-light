@@ -1,6 +1,6 @@
 # 0008: API built around reminders, devices and events
 
-Date: 2026-12-08. Status: accepted, not implemented.
+Date: 2026-12-08. Status: accepted. Server implemented 2026-12-09; firmware not yet.
 
 ## Context
 The API in [../api.md](../api.md) sets light colours (`off`, `red`, `green`). It supports

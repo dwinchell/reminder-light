@@ -6,17 +6,18 @@ Status: firmware compiles; server passes its automated tests; nothing tested on 
 
 | Component | Role |
 |-----------|------|
-| Web app / server | Source of truth for state and reminders. Tracks completions. API server built (`server/`); no UI yet. |
-| Scheduler | Part of the web app (or cron) that sets the state when a reminder is due. |
-| Device | Arduino Nano ESP32 with a red LED, green LED and button. Polls the server, shows the state, reports button presses. |
+| Web app / server | Source of truth for reminders, devices and events. API server built (`server/`); no UI yet. |
+| Scheduler | Part of the server: opens and closes reminder windows. |
+| Device (light) | Arduino Nano ESP32 with a red LED, green LED and button. Pairs once, polls the aggregate status, shows it, confirms on a button press. |
 
 ```
-Scheduler / web app --PUT /api/light (admin token)--> Server (holds state)
-                                                         ^
-                       GET /api/light (device token)     |
-                       POST /api/completions             |
-                                                         |
-                                       Arduino Nano ESP32 (device)
+Web app / curl --/api/reminders, /api/devices (admin or app token)--> Server
+                                                                        ^
+                POST /api/devices/claims (enrollment token, pairing)    |
+                GET  /api/status         (light token)                  |
+                POST /api/confirmations  (light token)                  |
+                                                                        |
+                                              Arduino Nano ESP32 (light)
 ```
 
 The device sits behind a home router and cannot receive inbound calls, so it polls.

@@ -9,17 +9,17 @@ A small desk light that shows a reminder state, driven by a web app over REST.
 | green | green LED | Already done |
 
 A web app decides the state. An Arduino Nano ESP32 polls it over Wi-Fi and shows it.
-Pressing the button while the light is red turns it green and reports the completion
-back, so the web app can track what got done.
+Pressing the button while the light is red turns it green and confirms the reminder,
+so the web app can track what got done.
 
 ```
 Web app / scheduler  <--HTTPS-->  Arduino Nano ESP32  --  red LED, green LED, button
-   (source of truth)    polls state, reports completions
+   (source of truth)    polls status, confirms reminders
 ```
 
-> **Status (2026-12-08):** the firmware compiles; nothing has been tested on hardware
-> yet (parts are on order). The Python server is built and passes its automated tests,
-> but is not deployed.
+> **Status (2026-12-09):** the firmware compiles; nothing has been tested on hardware
+> yet (parts are on order). The server is deployed on AWS with the first API; the server
+> code and the firmware now use the reminders API (tested in simulation, not deployed).
 > See [docs/status.md](docs/status.md).
 
 ## Quickstart (firmware)
@@ -35,7 +35,7 @@ Python 3.10+, no dependencies. See [docs/server.md](docs/server.md).
 
 ```bash
 cd server
-DEVICE_TOKEN=... ADMIN_TOKEN=... python reminder_server.py
+ADMIN_TOKEN=... ENROLLMENT_TOKEN=... APP_PASSWORD=... python reminder_server.py
 ```
 
 ## Documentation
@@ -43,8 +43,8 @@ DEVICE_TOKEN=... ADMIN_TOKEN=... python reminder_server.py
 | Topic | File |
 |-------|------|
 | How the pieces fit, state machine | [docs/architecture.md](docs/architecture.md) |
-| REST API contract (source of truth) | [docs/api.md](docs/api.md) |
-| Next API contract (agreed, not implemented) | [docs/api-v2.md](docs/api-v2.md), [docs/openapi.yaml](docs/openapi.yaml) |
+| First API contract (deployed server only, being replaced) | [docs/api.md](docs/api.md) |
+| Reminders API contract (server and firmware) | [docs/api-v2.md](docs/api-v2.md), [docs/openapi.yaml](docs/openapi.yaml) |
 | Parts list and prices | [docs/hardware/bom.md](docs/hardware/bom.md) |
 | Pin wiring | [docs/hardware/wiring.md](docs/hardware/wiring.md) |
 | Breadboard and box assembly | [docs/hardware/assembly.md](docs/hardware/assembly.md) |

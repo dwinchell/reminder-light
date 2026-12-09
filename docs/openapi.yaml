@@ -7,8 +7,8 @@ info:
     express (windows, reminder states, events, pairing, token rights) is in
     api-v2.md, next to this file. Read both.
 
-    Status: agreed 2026-12-08, not implemented. The deployed server and the
-    firmware still implement api.md.
+    Status: agreed 2026-12-08. Implemented by the server code 2026-12-09
+    (not deployed). The firmware and the deployed server still implement api.md.
 
     Every operation needs `Authorization: Bearer <token>`, except
     `POST /api/sessions`, where the password is the credential.

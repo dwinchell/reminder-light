@@ -20,17 +20,18 @@ data "aws_ami" "fedora" {
 
 locals {
   token_parameter_arns = [
-    for p in [var.device_token_parameter, var.admin_token_parameter] :
+    for p in [var.admin_token_parameter, var.enrollment_token_parameter, var.app_password_parameter] :
     "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${trimprefix(p, "/")}"
   ]
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    region                 = var.region
-    domain_name            = var.domain_name
-    acme_email             = var.acme_email
-    data_volume_id         = aws_ebs_volume.data.id
-    device_token_parameter = var.device_token_parameter
-    admin_token_parameter  = var.admin_token_parameter
+    region                     = var.region
+    domain_name                = var.domain_name
+    acme_email                 = var.acme_email
+    data_volume_id             = aws_ebs_volume.data.id
+    admin_token_parameter      = var.admin_token_parameter
+    enrollment_token_parameter = var.enrollment_token_parameter
+    app_password_parameter     = var.app_password_parameter
     # The server is copied into the instance at boot. Changing it replaces the instance
     # (user_data_replace_on_change); the data volume and Elastic IP carry over.
     server_py_b64gz = base64gzip(file("${path.module}/../../server/reminder_server.py"))
@@ -38,7 +39,7 @@ locals {
 }
 
 # ---------------------------------------------------------------------------
-# IAM: Session Manager access, plus read access to the two token parameters only.
+# IAM: Session Manager access, plus read access to the three secret parameters only.
 # ---------------------------------------------------------------------------
 
 resource "aws_iam_role" "instance" {

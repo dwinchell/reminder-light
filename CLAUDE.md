@@ -1,19 +1,20 @@
 # CLAUDE.md
 
-Desk reminder light: an Arduino Nano ESP32 shows a reminder state (off / red / green)
-fetched from a web app over REST, and reports button-press completions back.
+Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
+(off / red / green) fetched from a web app over REST, and confirms reminders with a button.
 
 ## Read first
-- `docs/api.md` is the **contract** between device and server. Read it before changing
-  firmware or server code. Change the contract there first, then the code.
-- `docs/api-v2.md` and `docs/openapi.yaml` are the agreed next contract (reminders,
-  devices, events), not implemented yet. When moving the code to it, replace `docs/api.md`.
+- `docs/api-v2.md` and `docs/openapi.yaml` are the **contract** between device and
+  server (reminders, devices, events). Read both before changing firmware or server
+  code. Change the contract there first, then the code.
+- `docs/api.md` is the first contract. Only the deployed AWS server still follows it,
+  until the reminders server is deployed; then replace it.
 - `docs/status.md` says what is verified vs assumed. Update it when that changes.
 
 ## Repo map
 - `arduino/ReminderLight/ReminderLight.ino` - firmware (REST client)
 - `arduino/ReminderLight/secrets.h.example` - template for the gitignored `secrets.h`
-- `server/reminder_server.py` - REST server (Python 3.10+, stdlib only, SQLite)
+- `server/reminder_server.py` - REST server for the reminders API (Python 3.10+, stdlib only, SQLite)
 - `server/test_reminder_server.py` - server tests: `cd server && python -m unittest -v`
 - `server/smoke_test.sh` - smoke test of a deployed server: `SERVER=https://<host> bash server/smoke_test.sh` (see `docs/testing.md`)
 - `arduino/sim/` - fake Arduino layer; runs the real sketch on the PC against the real
