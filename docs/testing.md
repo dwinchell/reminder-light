@@ -114,6 +114,40 @@ changes nothing (see [architecture.md](architecture.md)). The simulation checks 
 including a press held across a rejoin attempt, which the firmware used to accept
 before 2026-12-08.
 
+### Against a deployed server
+
+`arduino/sim/test_live.py` runs the same simulated board against a deployed server
+instead of a local one. It is skipped unless `SIM_LIVE_SERVER` is set to the server's bare
+origin:
+
+```bash
+SIM_LIVE_SERVER=https://light.example.com python -m unittest discover -s arduino/sim -v
+```
+
+The fake `HTTPClient` has no TLS, so the test starts a plain-HTTP forwarder on `127.0.0.1`
+for the simulated board; the forwarder makes the real HTTPS request (certificate verified)
+to the server. Stopping the forwarder stands in for the server going down. The admin and
+enrollment tokens come from `ADMIN_TOKEN` and `ENROLLMENT_TOKEN`, or from SSM if those are
+unset (as for `server/smoke_test.sh`).
+
+The server runs on real time, so this is a short set of 4 tests, and one waits for the next
+minute boundary (about 1.5 minutes in all):
+
+| Test | Checks |
+|------|--------|
+| Pairing | Claim, approve, token delivered, polls show steady green |
+| Fire and offline press | A 2-minute UTC reminder fires; the press while the server is unreachable is retried and delivered once, with the light's `device_id` |
+| Revoke | Deleting the light makes it claim again |
+| Wrong enrollment token | Claims get 401; no device is created |
+
+Like `server/smoke_test.sh`, it refuses to run unless the status is `waiting`, because a press
+confirms every firing reminder (`SIM_LIVE_FORCE=1` overrides). It uses the test light
+`rl-00000000000a` and a reminder named `sim-live-<epoch>`, and deletes both at the end. The
+reminder's activation and confirmation events stay in the event log.
+
+It does not run the firmware's own `https` branch (`WiFiClientSecure`), since the board's side
+of the forwarder is plain HTTP.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
