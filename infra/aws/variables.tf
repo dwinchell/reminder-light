@@ -51,14 +51,20 @@ variable "snapshot_retain_count" {
   default     = 7
 }
 
-variable "device_token_parameter" {
-  description = "SSM Parameter Store name (SecureString) holding DEVICE_TOKEN. Create it before apply."
-  type        = string
-  default     = "/reminder-light/device-token"
-}
-
 variable "admin_token_parameter" {
   description = "SSM Parameter Store name (SecureString) holding ADMIN_TOKEN. Create it before apply."
   type        = string
   default     = "/reminder-light/admin-token"
+}
+
+variable "enrollment_token_parameter" {
+  description = "SSM Parameter Store name (SecureString) holding ENROLLMENT_TOKEN (shared by all lights for pairing). Create it before apply."
+  type        = string
+  default     = "/reminder-light/enrollment-token"
+}
+
+variable "app_password_parameter" {
+  description = "SSM Parameter Store name (SecureString) holding APP_PASSWORD (app login). Create it before apply."
+  type        = string
+  default     = "/reminder-light/app-password"
 }

@@ -15,10 +15,10 @@ dnf install -y "https://s3.${region}.amazonaws.com/amazon-ssm-${region}/latest/l
 systemctl enable --now amazon-ssm-agent
 
 # --- Packages -------------------------------------------------------------------
-# python3 runs the server; python3-boto3 reads the tokens from SSM; caddy terminates
-# HTTPS; e2fsprogs formats the data volume (the root filesystem is btrfs);
-# semanage (policycoreutils-python-utils) labels the data volume for SELinux.
-dnf install -y python3 python3-boto3 caddy e2fsprogs dnf5-plugin-automatic policycoreutils-python-utils
+# python3 runs the server; tzdata gives it reminder time zones; python3-boto3 reads
+# the secrets from SSM; caddy terminates HTTPS; e2fsprogs formats the data volume
+# (the root filesystem is btrfs); semanage (policycoreutils-python-utils) labels the data volume for SELinux.
+dnf install -y python3 tzdata python3-boto3 caddy e2fsprogs dnf5-plugin-automatic policycoreutils-python-utils
 systemctl stop caddy || true
 
 # Install all updates daily (Fedora does not by default). No automatic reboot.
@@ -63,8 +63,8 @@ mkdir -p "$APP_DIR"
 echo "${server_py_b64gz}" | base64 -d | gunzip > "$APP_DIR/reminder_server.py"
 chmod 644 "$APP_DIR/reminder_server.py"
 
-# Reads the tokens from SSM Parameter Store into the environment, then runs the
-# server. The tokens are never written to disk.
+# Reads the tokens and the app password from SSM Parameter Store into the
+# environment, then runs the server. They are never written to disk.
 cat > /usr/local/bin/reminder-light-start <<'EOF'
 #!/usr/bin/python3
 import os
@@ -78,8 +78,9 @@ def get(name):
     return ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
 
 
-os.environ["DEVICE_TOKEN"] = get("${device_token_parameter}")
 os.environ["ADMIN_TOKEN"] = get("${admin_token_parameter}")
+os.environ["ENROLLMENT_TOKEN"] = get("${enrollment_token_parameter}")
+os.environ["APP_PASSWORD"] = get("${app_password_parameter}")
 os.execv("/usr/bin/python3", ["python3", "/opt/reminder-light/reminder_server.py"])
 EOF
 chmod 755 /usr/local/bin/reminder-light-start

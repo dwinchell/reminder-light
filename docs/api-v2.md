@@ -1,6 +1,7 @@
 # Reminders API (v2) behaviour
 
-Status: **agreed 2026-12-08, not implemented.** The deployed server and the firmware
+Status: **agreed 2026-12-08. Implemented by the server code on 2026-12-09** (automated
+tests, not deployed; see [server.md](server.md)). The firmware and the deployed server
 still implement [api.md](api.md). This contract replaces it when they are updated.
 
 The API works on reminders, not light colours. Each client (a light, a phone, a browser)
