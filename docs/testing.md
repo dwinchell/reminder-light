@@ -1,10 +1,13 @@
 # Testing and troubleshooting
 
-Status: section 2 passes (automated tests and `curl`, 2026-12-08). Section 3 passes in
-simulation (see "Simulated device", 2026-12-08); none of it has run on hardware yet.
+Status: section 2 passes against the reminders API ([api-v2.md](api-v2.md)): automated
+tests and `server/smoke_test.sh` against a local server, 2026-12-09. Sections 1 and 3 and
+the simulation describe the firmware on [api.md](api.md); the simulation passed against
+the previous server (2026-12-08) and needs the firmware moved to the reminders API before
+it passes again. None of it has run on hardware yet.
 Update [status.md](status.md) as checks pass.
 
-In the commands below, set `SERVER`, `DEVICE_TOKEN` and `ADMIN_TOKEN` in your shell first.
+In the commands below, set `SERVER` and `ADMIN_TOKEN` in your shell first.
 
 ## 1. Device alone (no server)
 
@@ -19,11 +22,14 @@ In the commands below, set `SERVER`, `DEVICE_TOKEN` and `ADMIN_TOKEN` in your sh
 ## 2. Server alone
 
 The automated tests (`cd server && python -m unittest -v`) cover the checks below and
-pass (2026-12-08). To repeat them, and more, against a deployed server, run
-`server/smoke_test.sh`. It checks TLS, the HTTP redirect, every error code in
-[api.md](api.md) and the red, button, green flow, then restores the light. It reads the
-tokens from `DEVICE_TOKEN` / `ADMIN_TOKEN`, or from SSM if those are unset, and refuses
-to run unless the light is off. It passes 22 checks against the AWS server (2026-12-08).
+pass (2026-12-09). To repeat them against a deployed server, run `server/smoke_test.sh`.
+It checks TLS, the HTTP redirect, the main error codes, app login, pairing a test light,
+and a reminder that fires and is confirmed, then deletes what it created (the reminder's
+events stay). The firing check waits for the next minute, so a run takes about 1 to 2
+minutes. It reads `ADMIN_TOKEN`, `ENROLLMENT_TOKEN` and `APP_PASSWORD`, or SSM if those
+are unset, and refuses to run unless the status is `waiting`, because confirming
+confirms every firing reminder. It passes 36 checks against a local server (2026-12-09);
+not yet run against AWS.
 
 ```bash
 SERVER=https://light.example.com bash server/smoke_test.sh
@@ -32,19 +38,15 @@ SERVER=https://light.example.com bash server/smoke_test.sh
 Or by hand with `curl`:
 
 ```bash
-curl -s -H "Authorization: Bearer $DEVICE_TOKEN" "$SERVER/api/light"
-# expect: {"state":"off", ...}
-
-curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"state":"red","reminder_id":"test1"}' "$SERVER/api/light"
-# expect: {"state":"red","reminder_id":"test1"}
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$SERVER/api/status"
+# expect: {"status":"waiting"} (or firing / confirmed)
 ```
 
 | Check | Expect |
 |-------|--------|
 | Request with no token or the wrong token | 401 |
-| `PUT /api/light` with the device token | 403 |
-| `POST /api/completions` twice with the same `reminder_id` | 2xx both times, one recorded completion |
+| A light or enrollment token on an endpoint it may not use | 403 |
+| `POST /api/confirmations` twice | 200 both times, the second with `{"confirmed":0}` |
 
 ## 3. Device and server together
 
