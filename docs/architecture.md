@@ -22,31 +22,39 @@ Scheduler / web app --PUT /api/light (admin token)--> Server (holds state)
 The device sits behind a home router and cannot receive inbound calls, so it polls.
 See [decisions/0001-device-is-a-client.md](decisions/0001-device-is-a-client.md).
 
-## States
+## Light states
 
-| State | Light | Set by |
-|-------|-------|--------|
-| `off` | none | Server (reset / nothing due) |
-| `red` | red LED | Server (a reminder is due) |
-| `green` | green LED | Server, or the device locally right after a button press |
+The server reports one aggregate status ([api-v2.md](api-v2.md), "Aggregate status").
+The light shows it like this; the full list of patterns is in [firmware.md](firmware.md).
 
-## Behavior
+| Status | Light |
+|--------|-------|
+| `waiting` | none |
+| `firing` | red LED |
+| `confirmed` | green LED (also set by the device right after a button press) |
+| `error` | unchanged |
 
-1. Server sets `red` with a `reminder_id`.
-2. Within one poll interval (default 10 s), the device shows red.
+## Light behavior
+
+1. On first boot the light has no token. It alternates red and green and asks to be
+   paired (`POST /api/devices/claims`, enrollment token) every 10 s until you approve
+   it. It stores the token it gets in flash.
+2. It polls `GET /api/status` every 10 s with its own token and shows the result.
 3. User presses the button while red: the device turns green immediately and records a
-   pending completion for that `reminder_id`.
-4. The device POSTs the completion; on failure it retries every 5 s until the server
-   returns 2xx. While a completion is pending, polling is paused so the server's older
-   `red` cannot overwrite the local green.
-5. The server records the completion and sets state to `green` (or `off`).
-6. A button press while the light is not red does nothing.
-7. A button press while Wi-Fi is down does nothing, on purpose: both LEDs keep blinking
-   so the user can see something is wrong. See
+   pending confirmation.
+4. The device sends `POST /api/confirmations` with its `device_id`, which confirms every
+   firing reminder. On a network error or 5xx it retries every 5 s. While a confirmation
+   is pending, polling is paused so the server's older `firing` cannot overwrite the
+   local green. A retry is safe: the server confirms only what is still firing.
+5. A button press while the light is not red, not paired, or offline does nothing. While
+   Wi-Fi is down both LEDs keep blinking so the user can see something is wrong. See
    [decisions/0007-ignore-button-while-offline.md](decisions/0007-ignore-button-while-offline.md).
+6. A 401 on its token means the device was deleted: it forgets the token and goes back
+   to step 1.
 
 On boot the device runs a short red then green self-test, joins Wi-Fi (both LEDs blink
-while connecting), then starts polling. After power loss it shows whatever the server
-says next.
+while connecting), then pairs or polls. After power loss it keeps its token and shows
+whatever the server says next. Why it shows things this way:
+[decisions/0009-light-display-for-reminders-api.md](decisions/0009-light-display-for-reminders-api.md).
 
 Polling means the light can lag a server change by up to one poll interval.

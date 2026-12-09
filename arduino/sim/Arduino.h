@@ -101,3 +101,10 @@ class SerialPort {
   void println(const T& v) { print(v); println(); }
 };
 extern SerialPort Serial;
+
+// ---- ESP (only the factory MAC; set with SIM_MAC, 12 hex digits in MAC order) ----
+class EspClass {
+ public:
+  uint64_t getEfuseMac();
+};
+extern EspClass ESP;

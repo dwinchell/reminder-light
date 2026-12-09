@@ -19,7 +19,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
 
@@ -41,6 +43,7 @@ typedef int sock_t;
 
 #include "Arduino.h"
 #include "HTTPClient.h"
+#include "Preferences.h"
 #include "WiFi.h"
 
 // Provided by the sketch copy (setup/loop) and by the footer the build appends to it
@@ -100,6 +103,65 @@ void digitalWrite(uint8_t pin, uint8_t val) {
 int digitalRead(uint8_t pin) {
   if (pin == sim_pin_button()) return g_buttonDown ? LOW : HIGH;
   return pin < 64 ? g_level[pin] : LOW;
+}
+
+// ---- ESP: factory MAC from SIM_MAC (default a1b2c3d4e5f6) ----
+
+EspClass ESP;
+
+uint64_t EspClass::getEfuseMac() {
+  const char* env = std::getenv("SIM_MAC");
+  std::string hex = env && *env ? env : "a1b2c3d4e5f6";
+  // Like the ESP32: the first MAC byte is the lowest byte of the result.
+  uint64_t mac = 0;
+  for (int i = 0; i < 6 && 2 * i + 1 < (int)hex.size(); i++)
+    mac |= (uint64_t)strtoul(hex.substr(2 * i, 2).c_str(), nullptr, 16) << (8 * i);
+  return mac;
+}
+
+// ---- Preferences: "key=value" lines in the file named by SIM_NVS_FILE ----
+
+static std::map<std::string, std::string> g_nvs;
+
+static const char* nvsFile() {
+  const char* f = std::getenv("SIM_NVS_FILE");
+  return f && *f ? f : nullptr;
+}
+
+static void nvsSave() {
+  if (!nvsFile()) return;
+  std::ofstream f(nvsFile(), std::ios::trunc);
+  for (auto& kv : g_nvs) f << kv.first << "=" << kv.second << "\n";
+}
+
+bool Preferences::begin(const char*, bool) {
+  g_nvs.clear();
+  if (nvsFile()) {
+    std::ifstream f(nvsFile());
+    std::string line;
+    while (std::getline(f, line)) {
+      size_t eq = line.find('=');
+      if (eq != std::string::npos) g_nvs[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+  }
+  return true;
+}
+
+String Preferences::getString(const char* key, const String& defaultValue) {
+  auto it = g_nvs.find(key);
+  return it == g_nvs.end() ? defaultValue : String(it->second);
+}
+
+size_t Preferences::putString(const char* key, const String& value) {
+  g_nvs[key] = value.str();
+  nvsSave();
+  return value.length();
+}
+
+bool Preferences::remove(const char* key) {
+  bool had = g_nvs.erase(key) > 0;
+  nvsSave();
+  return had;
 }
 
 // ---- WiFi ----
