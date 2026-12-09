@@ -77,8 +77,9 @@ aws route53 list-hosted-zones-by-name --dns-name example.com --max-items 1 --que
 Use the part after `/hostedzone/`. Terraform then creates the subdomain's A record in that
 zone; the zone's other records are not touched.
 
-Caddy serves the REST API under `https://<domain_name>/api/` and answers 404 for every
-other path, leaving the rest of the name free for a later web UI.
+Caddy serves the REST API under `https://<domain_name>/api/` and the web app
+([web-app.md](web-app.md)) at every other path. The web app's files are not deployed by
+Terraform; see "Web app" below.
 
 ## 3. Apply
 
@@ -120,6 +121,63 @@ Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output (the ori
 `/api`; the firmware adds the path). The `api_base_url` output is the base for scripts and
 a scheduler.
 
+## Web app
+
+Terraform creates only the infrastructure for the web app: a private S3 bucket, the
+GitHub OIDC provider, a deploy role that only this repository's `main` branch can assume,
+and read access to the bucket for the instance. The files are deployed by the GitHub
+Actions workflow `.github/workflows/deploy-web.yml`, on every push to `main` that
+changes `web/`. It stores no AWS keys. Why:
+[decisions/0010-deploy-web-app-with-github-actions.md](decisions/0010-deploy-web-app-with-github-actions.md).
+
+| Step | What happens |
+|------|--------------|
+| 1 | `node --test` in `web/` (also on pull requests) |
+| 2 | Sign in to AWS as the deploy role, through GitHub OIDC |
+| 3 | `aws s3 sync web/ s3://<web_bucket>/web/ --delete` (tests and tools left out) |
+| 4 | SSM Run Command on the instance tagged `Name = reminder-light`: `/usr/local/bin/reminder-light-sync-web` downloads the files and swaps them in |
+| 5 | Fetch the site and check it serves the new `sw.js` |
+
+The instance also runs the sync script at first boot, so a replaced instance serves the
+last deployed app.
+
+### Set it up once
+
+1. If your AWS account already has an OIDC provider for
+   `token.actions.githubusercontent.com` (from another project), set
+   `create_github_oidc_provider = false` in `terraform.tfvars`.
+2. `terraform apply`. The boot script changed, so this replaces the instance once (a few
+   minutes offline; data and IP carry over).
+3. Set the repository variables (Settings, Secrets and variables, Actions, Variables).
+   They are not secrets: the role can only be assumed from this repository's `main`.
+   With the GitHub CLI, run these from `infra/aws`:
+
+| Variable | Value |
+|----------|-------|
+| `AWS_DEPLOY_ROLE_ARN` | `terraform output -raw deploy_role_arn` |
+| `WEB_BUCKET` | `terraform output -raw web_bucket` |
+| `AWS_REGION` | `region` from `terraform.tfvars` (default `us-east-1`) |
+| `SITE_URL` | `terraform output -raw server_url` |
+
+```bash
+gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform output -raw deploy_role_arn)"
+```
+
+```bash
+gh variable set WEB_BUCKET --body "$(terraform output -raw web_bucket)"
+```
+
+```bash
+gh variable set SITE_URL --body "$(terraform output -raw server_url)"
+```
+
+4. Run the workflow once by hand: Actions, Web app, Run workflow (on `main`).
+
+Until `AWS_DEPLOY_ROLE_ARN` is set, the workflow only runs the tests.
+
+To roll back, revert the change on `main`; the workflow deploys the reverted files. The
+bucket also keeps replaced files for 30 days (versioning).
+
 ## Operating it
 
 Shell on the instance (no SSH):
@@ -132,6 +190,7 @@ aws ssm start-session --region us-east-1 --target <instance_id>
 |------|-----|
 | Server logs | `journalctl -u reminder-light -f` |
 | Caddy logs | `journalctl -u caddy -f` |
+| Pull the web app again by hand | `sudo /usr/local/bin/reminder-light-sync-web` |
 | First-boot log | `/var/log/cloud-init-output.log` |
 | Deploy a server code change | `terraform apply`. The server file is embedded in the instance's user data, so a change replaces the instance (a few minutes offline; the device keeps its last light). Data and IP carry over |
 | Rotate a secret | `aws ssm put-parameter ... --overwrite`, then `sudo systemctl restart reminder-light` on the instance, and update your scripts. A new enrollment token needs new firmware; paired lights keep working. A light or app token is revoked by deleting the device (`DELETE /api/devices/{id}`) |

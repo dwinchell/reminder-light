@@ -63,5 +63,5 @@ cd web && node --test
 ## Not done yet
 
 - Push notifications (contract in [api-v2.md](api-v2.md), "Push notifications").
-- Deployment: a GitHub Actions workflow uploads `web/` to S3 and the instance pulls it;
-  Caddy serves it at `/`. Terraform provides only the bucket and roles.
+- Deploying it: the workflow and Terraform are written (see [deploy-aws.md](deploy-aws.md),
+  "Web app") but have not run yet.

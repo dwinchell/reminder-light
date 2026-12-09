@@ -17,3 +17,13 @@ output "instance_id" {
   description = "For SSM Session Manager: aws ssm start-session --target <instance_id>"
   value       = aws_instance.server.id
 }
+
+output "web_bucket" {
+  description = "GitHub repository variable WEB_BUCKET: where the deploy workflow uploads web/."
+  value       = aws_s3_bucket.web.bucket
+}
+
+output "deploy_role_arn" {
+  description = "GitHub repository variable AWS_DEPLOY_ROLE_ARN: the role the deploy workflow assumes."
+  value       = aws_iam_role.deploy_web.arn
+}

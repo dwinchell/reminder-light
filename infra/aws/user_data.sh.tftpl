@@ -111,6 +111,60 @@ ReadWritePaths=/srv/reminder-light-data/db
 WantedBy=multi-user.target
 EOF
 
+# --- Web app files ---------------------------------------------------------------
+# The deploy workflow (.github/workflows/deploy-web.yml) uploads web/ to S3, then runs
+# this script through SSM. It also runs once here, so a replaced instance serves the
+# last deployed app. Files are downloaded to a new folder and swapped in at the end,
+# so Caddy never serves a half-copied app.
+mkdir -p "$APP_DIR/web"
+semanage fcontext -a -t httpd_sys_content_t "$APP_DIR/web(\.new|\.old)?(/.*)?" 2>/dev/null || true
+restorecon -R "$APP_DIR/web"
+cat > /usr/local/bin/reminder-light-sync-web <<'EOF'
+#!/usr/bin/python3
+"""Copy the deployed web app from S3 to /opt/reminder-light/web."""
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import boto3
+
+BUCKET = "${web_bucket}"
+PREFIX = "web/"
+TARGET = Path("/opt/reminder-light/web")
+STAGING = TARGET.with_name("web.new")
+OLD = TARGET.with_name("web.old")
+
+s3 = boto3.client("s3", region_name="${region}")
+keys = []
+for page in s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=PREFIX):
+    keys += [item["Key"] for item in page.get("Contents", [])]
+if not keys:
+    print(f"nothing deployed yet in s3://{BUCKET}/{PREFIX}; keeping the current files")
+    sys.exit(0)
+
+shutil.rmtree(STAGING, ignore_errors=True)
+for key in keys:
+    relative = key[len(PREFIX):]
+    if not relative or relative.endswith("/") or ".." in Path(relative).parts:
+        continue
+    path = STAGING / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    s3.download_file(BUCKET, key, str(path))
+if not (STAGING / "index.html").is_file():
+    sys.exit("deploy has no index.html; keeping the current files")
+
+shutil.rmtree(OLD, ignore_errors=True)
+if TARGET.exists():
+    TARGET.rename(OLD)
+STAGING.rename(TARGET)
+shutil.rmtree(OLD, ignore_errors=True)
+subprocess.run(["restorecon", "-R", str(TARGET)], check=False)
+print(f"deployed {len(keys)} files to {TARGET}")
+EOF
+chmod 755 /usr/local/bin/reminder-light-sync-web
+/usr/local/bin/reminder-light-sync-web || echo "web app sync failed; the API still works" >&2
+
 # --- Caddy (HTTPS) ---------------------------------------------------------------
 # Keep Caddy's certificates on the data volume so a replaced instance reuses them
 # instead of requesting a new one (Let's Encrypt rate-limits duplicates).
@@ -142,14 +196,18 @@ cat > /etc/caddy/Caddyfile <<'EOF'
 }
 
 ${domain_name} {
-	# The REST API lives under /api/ (docs/api.md). Everything else is left free for a
-	# future web UI and answers 404 for now.
+	# The REST API lives under /api/ (docs/api-v2.md). Everything else is the web app
+	# (docs/web-app.md), from the files the deploy workflow put in /opt/reminder-light/web.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8080
 	}
 	handle {
-		header Content-Type application/json
-		respond `{"error": "not found"}` 404
+		root * /opt/reminder-light/web
+		# Revalidate on every load so a deploy reaches the phone at once.
+		header Cache-Control "no-cache"
+		@manifest path *.webmanifest
+		header @manifest Content-Type application/manifest+json
+		file_server
 	}
 }
 EOF
