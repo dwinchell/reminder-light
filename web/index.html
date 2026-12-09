@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reminder Light</title>
+    <meta name="theme-color" content="#171a21" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- App shell: header, navigation, sign-in. Each view renders itself into <main>. -->
+    <div class="app">
+      <header class="app__header">
+        <div class="app__header-row">
+          <div class="app__header-left">
+            <button
+              class="app__nav-button"
+              type="button"
+              id="nav-toggle"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-label="Open navigation"
+            >
+              ☰
+            </button>
+            <p class="app__eyebrow" id="section-label">Now</p>
+          </div>
+          <button
+            class="app__menu-button"
+            type="button"
+            id="overflow-button"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-label="Open menu"
+          >
+            ⋮
+          </button>
+        </div>
+        <div class="app__menu" id="overflow-menu" hidden></div>
+        <!-- Offline notice; hidden while online -->
+        <div class="connection" id="connection" role="status" hidden>
+          Offline. Showing nothing new until the connection is back.
+        </div>
+      </header>
+
+      <main class="app__main" id="views"></main>
+    </div>
+
+    <div class="nav-drawer" id="nav-drawer" hidden>
+      <div class="nav-drawer__backdrop" data-drawer-close></div>
+      <aside
+        class="nav-drawer__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Primary navigation"
+        data-nav-items
+      >
+        <p class="nav-drawer__title">Navigate</p>
+      </aside>
+    </div>
+
+    <!-- Shown whenever this device is not signed in; covers the whole app.
+         Signing in registers this browser as an app device. -->
+    <div class="overlay overlay--center overlay--opaque" id="login-sheet" hidden>
+      <form class="sheet">
+        <h2 class="sheet__title">Sign in</h2>
+        <p class="sheet__text">Signing in adds this phone to your devices.</p>
+        <label class="sheet__field">
+          <span class="sheet__label">Password</span>
+          <input
+            class="sheet__input"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+        <label class="sheet__field">
+          <span class="sheet__label">Device name</span>
+          <input
+            class="sheet__input"
+            name="device-name"
+            type="text"
+            maxlength="100"
+            value="Phone"
+            required
+          />
+        </label>
+        <p class="sheet__error" data-login-error role="alert" hidden></p>
+        <button class="sheet__option sheet__option--primary" type="submit">Sign in</button>
+      </form>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-message"></span>
+      <button class="toast__action" type="button" id="toast-action" hidden></button>
+    </div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
