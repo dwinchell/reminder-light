@@ -59,7 +59,17 @@ and the app does not offer notifications). This creates the private key and stor
 the server derives the public key from it:
 
 ```bash
-openssl ecparam -name prime256v1 -genkey -noout | MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-1 --name /reminder-light/vapid-private-key --type SecureString --value file:///dev/stdin
+openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+```
+
+```bash
+MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-1 --name /reminder-light/vapid-private-key --type SecureString --value file://vapid.pem
+```
+
+Then delete the local copy (the parameter is the only one needed):
+
+```bash
+rm vapid.pem
 ```
 
 Replacing this key ends every phone's subscription; each phone subscribes again the
