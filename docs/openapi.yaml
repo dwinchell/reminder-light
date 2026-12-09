@@ -9,6 +9,8 @@ info:
 
     Status: agreed 2026-12-08. Implemented by the server code 2026-12-09
     (not deployed). The firmware and the deployed server still implement api.md.
+    Push (the push tag, Device.push) and the before_id filter were added
+    2026-12-09 and are not implemented yet.
 
     Every operation needs `Authorization: Bearer <token>`, except
     `POST /api/sessions`, where the password is the credential.
@@ -24,6 +26,7 @@ tags:
   - name: events
   - name: devices
   - name: sessions
+  - name: push
 
 paths:
   /api/status:
@@ -192,6 +195,15 @@ paths:
           in: query
           description: Only events with occurred_at before this time (UTC, ISO 8601)
           schema: { type: string, format: date-time }
+        - name: before_id
+          in: query
+          description: |
+            Only events listed after the event with this id, in this list's
+            order (older occurred_at, or the same occurred_at and a smaller id).
+            To page, pass the id of the last event of the previous page. Unlike
+            `until`, it never skips events that share a timestamp. An id that
+            matches no event gets 400.
+          schema: { type: integer, minimum: 1 }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
@@ -332,6 +344,70 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /api/push/key:
+    get:
+      tags: [push]
+      summary: The server's VAPID public key, for subscribing to push
+      description: |
+        Tokens: app, admin. An app passes this key to
+        `PushManager.subscribe()` as `applicationServerKey`. It changes only if
+        the server's key pair is replaced, which ends every subscription.
+      operationId: getPushKey
+      responses:
+        "200":
+          description: The public key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [public_key]
+                properties:
+                  public_key:
+                    type: string
+                    description: Uncompressed P-256 point (65 bytes), base64url without padding.
+                    pattern: "^[A-Za-z0-9_-]{87}$"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/devices/{device_id}/push:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    put:
+      tags: [push]
+      summary: Store this app's push subscription
+      description: |
+        Tokens: app (own device only), admin. The body is the browser's
+        `PushSubscription.toJSON()`; fields other than `endpoint` and `keys`
+        (such as `expirationTime`) are ignored. Replaces any earlier
+        subscription of this device. Only `app` devices can have one.
+      operationId: putPushSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushSubscription" }
+            example:
+              endpoint: https://fcm.googleapis.com/fcm/send/abc123
+              keys: { p256dh: "BNc...", auth: "tBH..." }
+      responses:
+        "204": { description: Stored }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [push]
+      summary: Remove this app's push subscription
+      description: |
+        Tokens: app (own device only), admin. Safe to repeat: replies 204
+        whether or not a subscription was stored.
+      operationId: deletePushSubscription
+      responses:
+        "204": { description: "Removed, or there was none" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/sessions:
     post:
@@ -544,7 +620,7 @@ components:
 
     Device:
       type: object
-      required: [id, kind, name, status, created_at, last_seen_at]
+      required: [id, kind, name, status, created_at, last_seen_at, push]
       properties:
         id: { $ref: "#/components/schemas/DeviceIdValue" }
         kind: { type: string, enum: [light, app] }
@@ -563,6 +639,33 @@ components:
           oneOf:
             - { type: string, format: date-time }
             - { type: "null" }
+        push:
+          type: boolean
+          description: True if this device has a push subscription. Always false for lights.
+
+    PushSubscription:
+      type: object
+      required: [endpoint, keys]
+      description: As returned by the browser's PushSubscription.toJSON().
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+          description: Push service URL. Must be https.
+          pattern: "^https://"
+        expirationTime:
+          description: Ignored.
+          oneOf:
+            - { type: number }
+            - { type: "null" }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          description: Stored for encrypted payloads later; the server sends no payload today.
+          properties:
+            p256dh: { type: string, pattern: "^[A-Za-z0-9_-]+=*$", maxLength: 200 }
+            auth: { type: string, pattern: "^[A-Za-z0-9_-]+=*$", maxLength: 200 }
 
     ConfirmationRequest:
       type: object

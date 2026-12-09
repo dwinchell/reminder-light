@@ -3,6 +3,8 @@
 Status: **agreed 2026-12-08. Implemented by the server code on 2026-12-09** (automated
 tests, not deployed; see [server.md](server.md)). The firmware and the deployed server
 still implement [api.md](api.md). This contract replaces it when they are updated.
+Push notifications and the `before_id` event filter were added on 2026-12-09 and are
+not implemented yet.
 
 The API works on reminders, not light colours. Each client (a light, a phone, a browser)
 decides how to show the state.
@@ -104,7 +106,8 @@ with how many it confirmed. A retry is safe: a repeat finds nothing firing and r
 - There is one user, by design: one password, no user accounts.
 - The server stores only hashes of app and light tokens. A token is shown once, when it
   is issued.
-- Deleting a device revokes its token at once. Its events keep its `device_id`.
+- Deleting a device revokes its token at once and removes its push subscription. Its
+  events keep its `device_id`.
 - A light or app confirming with another device's id gets 403.
 - Every authenticated call by a light or app updates its `last_seen_at`.
 - The web app is served from the same origin as the API, so no CORS headers are needed.
@@ -145,9 +148,54 @@ Rejecting a pending light is a delete too.
 id and token. The app keeps the token. To log out, the app deletes its own device.
 Repeated wrong passwords are answered with 429 for a while.
 
+## Listing events
+
+`GET /api/events` lists events newest first: by `occurred_at`, then by `id`, both
+descending. To read the next page, pass the last event's id as `before_id`. Paging with
+`until` instead can skip events, because several events can share one `occurred_at`
+(two reminders whose windows open at 07:00).
+
+## Push notifications
+
+The server tells apps about changes with standard Web Push (RFC 8030), signed with VAPID
+(RFC 8292). Any browser push service works; Chrome on Android uses Google's. Why no
+payload: [decisions/0009-push-without-payload.md](decisions/0009-push-without-payload.md).
+
+1. The app reads the server's public key from `GET /api/push/key`, subscribes in the
+   browser, and stores the subscription with `PUT /api/devices/{own id}/push`. It sends
+   it again whenever the browser's subscription changes.
+2. Whenever the set of `firing` reminders changes, the server sends one push to every
+   stored subscription. That is: a window opens, a confirmation arrives, a window ends
+   while firing, or an edit, disable or delete takes a reminder out of `firing`.
+3. The push has **no payload**. The app's service worker fetches `GET /api/reminders`
+   with its own token and builds the notification from the reminders that are `firing`.
+
+Each push is sent with these headers:
+
+| Header | Value | Why |
+|--------|-------|-----|
+| `TTL` | `3600` | A phone offline for over an hour learns the state when the app opens |
+| `Urgency` | `high` | Delivered at once, even when the phone is idle |
+| `Topic` | `status` | A push not yet delivered is replaced by the newer one, not queued behind it |
+| `Authorization` | `vapid t=<JWT>, k=<public key>` | VAPID. The JWT is ES256, `sub` is the server's own `https://` origin |
+
+The push service's reply decides what happens to the subscription:
+
+| Reply | Server does |
+|-------|-------------|
+| 201 | Nothing |
+| 404 or 410 | Deletes the subscription (the browser dropped it) |
+| 429 or 5xx | Tries once more a minute later, then gives up for this change |
+
+Pushes are sent in the background: a confirmation's reply never waits for them. A push
+that never arrives is not an error; the app still shows the right state when it is
+opened.
+
+Only `app` devices can hold a subscription. Replacing the server's key pair ends every
+subscription; apps subscribe again when they see a new key.
+
 ## Not covered yet
 
-- Push notifications to phones. Apps poll `GET /api/status` until then.
 - Local times that do not exist or happen twice on daylight saving change days (for
   example 02:30 in March).
 - Windows the server was down for.
