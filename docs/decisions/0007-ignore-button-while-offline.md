@@ -11,8 +11,9 @@ the button was held, which nobody would expect.
 
 ## Decision
 A button press while Wi-Fi is not connected changes nothing: no state change, no
-completion queued. The sketch logs `Ignored: no WiFi`. The blinking LEDs are the signal
-that something is wrong and should be investigated.
+completion queued. The sketch logs `Ignored: no WiFi`. The error pattern (both LEDs
+blinking, see [0009](0009-light-display-for-reminders-api.md)) is the signal that
+something is wrong and should be investigated.
 
 ## Consequences
 - Same result however long the button is held.
