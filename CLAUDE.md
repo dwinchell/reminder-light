@@ -6,6 +6,8 @@ fetched from a web app over REST, and reports button-press completions back.
 ## Read first
 - `docs/api.md` is the **contract** between device and server. Read it before changing
   firmware or server code. Change the contract there first, then the code.
+- `docs/api-v2.md` and `docs/openapi.yaml` are the agreed next contract (reminders,
+  devices, events), not implemented yet. When moving the code to it, replace `docs/api.md`.
 - `docs/status.md` says what is verified vs assumed. Update it when that changes.
 
 ## Repo map

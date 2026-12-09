@@ -2,6 +2,10 @@
 
 This file is the source of truth for device and server. Change it first, then the code.
 
+> **Being replaced.** A reminders-based contract was agreed on 2026-12-08:
+> [api-v2.md](api-v2.md) and [openapi.yaml](openapi.yaml). It is not implemented yet,
+> so the server and firmware still follow this file.
+
 Status: **implemented on both sides, tested together in simulation only.** The firmware
 implements the device side (compiles, not tested on hardware). The server in `server/`
 implements the server side (automated tests pass, 2026-12-08). The unchanged sketch,
