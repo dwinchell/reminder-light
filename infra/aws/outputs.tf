@@ -27,3 +27,8 @@ output "deploy_role_arn" {
   description = "GitHub repository variable AWS_DEPLOY_ROLE_ARN: the role the deploy workflow assumes."
   value       = aws_iam_role.deploy_web.arn
 }
+
+output "region" {
+  description = "GitHub repository variable AWS_REGION: the region the deploy workflow signs in to."
+  value       = var.region
+}

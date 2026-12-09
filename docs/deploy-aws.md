@@ -156,7 +156,7 @@ last deployed app.
 |----------|-------|
 | `AWS_DEPLOY_ROLE_ARN` | `terraform output -raw deploy_role_arn` |
 | `WEB_BUCKET` | `terraform output -raw web_bucket` |
-| `AWS_REGION` | `region` from `terraform.tfvars` (default `us-east-1`) |
+| `AWS_REGION` | `terraform output -raw region` |
 | `SITE_URL` | `terraform output -raw server_url` |
 
 ```bash
@@ -165,6 +165,10 @@ gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform output -raw deploy_role_
 
 ```bash
 gh variable set WEB_BUCKET --body "$(terraform output -raw web_bucket)"
+```
+
+```bash
+gh variable set AWS_REGION --body "$(terraform output -raw region)"
 ```
 
 ```bash
