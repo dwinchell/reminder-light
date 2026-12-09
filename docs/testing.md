@@ -11,10 +11,10 @@ In the commands below, set `SERVER` and `ADMIN_TOKEN` in your shell first.
 ## 1. Device alone (no server)
 
 1. Upload the sketch with real Wi-Fi settings. Open the serial monitor at 115200 baud.
-2. On boot the red LED then the green LED flash once, then both blink while Wi-Fi
+2. On boot the red LED then the green LED flash once, then both blink until Wi-Fi
    connects.
 3. Serial shows `Device id: rl-...` and `Connected. IP address: ...`. With no token
-   stored, red and green take turns. With no server running, you will see
+   stored, red and green take turns. With no server running, both blink. With no server running, you will see
    `Claim failed, HTTP -1` every 10 s. That is expected.
 4. Wiring check: the LEDs flashing at boot proves both LED circuits. Pressing the button
    prints `Button pressed`.
@@ -51,18 +51,18 @@ curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$SERVER/api/status"
 ## 3. Device and server together
 
 1. **Pair.** Boot a light with no token. It alternates red and green and appears as
-   `pending` in `GET /api/devices`. Approve it. Within about 10 s it stops alternating
-   and goes dark (or shows the current status).
+   `pending` in `GET /api/devices`. Approve it. Within about 10 s it turns steady green
+   (or shows the current status).
 2. **Red.** Make a reminder fire (its window opens while it is enabled). Within about
-   10 s the red LED comes on.
-3. **Button.** Press the button while red. The light turns green right away, and the
+   10 s the red LED starts blinking.
+3. **Button.** Press the button while red blinks. Green starts blinking right away, and the
    server records one `confirmation` event per firing reminder, with the light's
    `device_id`.
-4. **Window end.** When the window ends, the light goes dark within about 10 s, whether
+4. **Window end.** When the window ends, the light turns steady green within about 10 s, whether
    or not it was confirmed (a missed one also records a `missed` event).
 5. **Offline confirmation.** With the light red, stop the server, press the button, then
-   restore it. The light stays green, and the confirmation arrives within about 5 s of
-   the server coming back, once.
+   restore it. Green blinks, then both blink while the server is down. The confirmation
+   arrives within about 5 s of the server coming back, once, and green blinks again.
 6. **Power loss.** Unplug and replug the board. It rejoins Wi-Fi, keeps its token (no
    pairing pattern) and shows the server's current status.
 7. **Revoke.** Delete the device on the server. Within about 10 s the light starts the
@@ -99,7 +99,7 @@ real `secrets.h`.
 | `Preferences` | A file in the test's temporary folder, so the token survives a reboot |
 | `ESP.getEfuseMac()` | Returns the MAC the test sets (`SIM_MAC`, default `a1b2c3d4e5f6`) |
 
-Covered: every check in section 3, plus the claim repeating every 10 s, the device id
+Covered: every check in section 3, plus each LED pattern, an unreachable server, the claim repeating every 10 s, the device id
 from the MAC, one press confirming two firing reminders, a button press when not red or
 not paired, a server `error` status, a Wi-Fi drop, a flash erased after pairing (409)
 and a wrong enrollment token.
@@ -109,7 +109,7 @@ fails them with `-1`), real timing, the wiring and the LEDs themselves. Those st
 the hardware checks above. Why simulate this way:
 [decisions/0005-simulate-device-on-pc.md](decisions/0005-simulate-device-on-pc.md).
 
-While Wi-Fi is down, both LEDs blink together (250 ms on, 250 ms off) and a button press
+While Wi-Fi is down, both LEDs blink together (500 ms on, 500 ms off) and a button press
 changes nothing (see [architecture.md](architecture.md)). The simulation checks this,
 including a press held across a rejoin attempt, which the firmware used to accept
 before 2026-12-08.
@@ -120,13 +120,12 @@ before 2026-12-08.
 |---------|--------------|
 | Computer does not see the board | Charge-only USB cable; try another. Or double-tap reset |
 | No LED lights | LED backwards, missing resistor, or wrong breadboard row |
-| Both LEDs blink forever | Wi-Fi name or password wrong, or a 5 GHz-only network |
-| Red and green take turns forever | Not paired: approve the light's id on the server. Serial shows why (`Waiting for approval`, `Claim refused ...`) |
+| Both LEDs blink forever | An error: check serial. Often Wi-Fi name or password wrong, a 5 GHz-only network, a wrong `SERVER_URL` or `ENROLLMENT_TOKEN`, or the server is down |
+| Red and green take turns forever | Not paired: approve the light's id on the server (serial shows `Waiting for approval of rl-...`) |
 | `Claim refused, HTTP 401: check ENROLLMENT_TOKEN` | `ENROLLMENT_TOKEN` in `secrets.h` does not match the server |
 | `Claim refused (409)` | The light lost its token (flash erased). Delete the device on the server |
-| Light never changes | Wrong `SERVER_URL` or server unreachable (check serial for `Poll failed, HTTP ...`) |
-| `Server reports status error` | Server fault; check the server log. The light keeps its last state |
+| `Server reports status error` | Server fault; check the server log. Both LEDs blink |
 | `Unexpected reply: ...` | Server reply is not the shape in [openapi.yaml](openapi.yaml) |
-| Button does nothing | It only acts while the light is red, paired and Wi-Fi is up (both LEDs blinking means no Wi-Fi); check the D4 and GND wiring |
+| Button does nothing | It only acts after the server last said firing, while paired and with Wi-Fi up; check the D4 and GND wiring |
 | Light lags a server change | Normal; the device polls every 10 s |
 | Works on the bench, not in the box | Box too shallow or a wire pulled out; check riser height and re-seat the Nano |

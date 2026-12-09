@@ -137,24 +137,33 @@ class Device:
     def run(self, ms: int) -> dict:
         return self.cmd(f"run {ms}")
 
-    def press(self, hold_ms: int = 100) -> dict:
-        """Press and hold the button, return the light while held, then release."""
+    def press(self, hold_ms: int = 100) -> None:
+        """Press and hold the button, then release."""
         self.cmd("button down")
-        held = self.run(hold_ms)
+        self.run(hold_ms)
         self.cmd("button up")
         self.run(50)
-        return held
 
     LED = re.compile(r"^\[led\] t=(\d+) red=(\d) green=(\d)$")
 
-    def led_trace(self) -> list[tuple[int, int, int]]:
-        """(t, red, green) for every LED change seen while "trace on" was set."""
-        return [tuple(int(x) for x in m.groups())
-                for m in map(self.LED.match, self.serial) if m]
+    # LED patterns (docs/firmware.md, "Behavior"): the set of (red, green) shown in turn.
+    PATTERNS = {
+        frozenset({(0, 1)}): "waiting",             # steady green
+        frozenset({(1, 0), (0, 0)}): "firing",      # blinking red
+        frozenset({(0, 1), (0, 0)}): "confirmed",   # blinking green
+        frozenset({(1, 1), (0, 0)}): "error",       # both blinking together
+        frozenset({(1, 0), (0, 1)}): "pairing",     # red and green in turn
+    }
 
-    def light(self) -> str:
-        s = self.status
-        return {(0, 0): "off", (1, 0): "red", (0, 1): "green"}.get((s["red"], s["green"]), "both")
+    def pattern(self, ms: int = 2_100) -> str:
+        """Watch the LEDs for ms of virtual time and name the pattern they show."""
+        start = len(self.serial)
+        self.cmd("trace on")
+        self.run(ms)
+        self.cmd("trace off")
+        seen = frozenset((r, g) for r, g in
+                         ((int(m[2]), int(m[3])) for m in map(self.LED.match, self.serial[start:]) if m))
+        return self.PATTERNS.get(seen, f"unknown {sorted(seen)}")
 
     def log(self) -> str:
         return "\n".join(self.serial)
@@ -279,25 +288,22 @@ class DeviceServerTest(unittest.TestCase):
         self.admin("POST", f"/api/devices/{LIGHT_ID}/approve", {"name": "Desk light"})
         self.dev.run(CLAIM_MS + 100)            # next claim: token, then a poll
         self.assertIn("Paired: token stored", self.dev.log())
-        self.assertEqual(self.dev.light(), "off", self.dev.log())
+        self.assertEqual(self.dev.pattern(), "waiting", self.dev.log())
 
     def make_red(self):
         self.add_reminder("08:00", "09:00")
         self.set_time("08:00")
         self.dev.run(POLL_MS + 100)
-        self.assertEqual(self.dev.light(), "red", self.dev.log())
+        self.assertEqual(self.dev.pattern(), "firing", self.dev.log())
 
     # ---- tests (docs/testing.md section 3, plus edge cases) ----
 
     def test_boot_self_test_then_pairing_pattern(self):
         log = self.dev.log()
-        self.assertLess(log.index("State -> red"), log.index("State -> green"))
+        self.assertLess(log.index("Self-test: red"), log.index("Self-test: green"))
         self.assertIn(f"Device id: {LIGHT_ID}", log)
         self.assertIn("No token: pairing", log)
-        self.dev.cmd("trace on")
-        self.dev.run(3_000)
-        shown = {(r, g) for _, r, g in self.dev.led_trace()}
-        self.assertEqual(shown, {(1, 0), (0, 1)}, "red and green take turns")
+        self.assertEqual(self.dev.pattern(3_000), "pairing", "red and green take turns")
         self.assertEqual(self.dev.count("POST /api/devices/claims -> 202"), 1)
         self.assertIn(f"Waiting for approval of {LIGHT_ID}", self.dev.log())
         self.assertEqual(self.devices_on_server()[LIGHT_ID]["status"], "pending")
@@ -326,8 +332,7 @@ class DeviceServerTest(unittest.TestCase):
     def test_button_turns_green_and_confirms_once(self):
         self.pair()
         self.make_red()
-        held = self.dev.press()
-        self.assertEqual((held["red"], held["green"]), (0, 1), "green right away")
+        self.dev.press()
         self.assertEqual(self.dev.count("Confirmation POST -> HTTP 200"), 1, self.dev.log())
         self.assertIn("Confirmed: 1", self.dev.log())
 
@@ -337,8 +342,19 @@ class DeviceServerTest(unittest.TestCase):
         self.assertEqual(self.status(), "confirmed")
 
         self.dev.run(3 * POLL_MS)               # later polls keep it green
-        self.assertEqual(self.dev.light(), "green")
+        self.assertEqual(self.dev.pattern(), "confirmed")
         self.assertEqual(len(self.events("confirmation")), 1)
+
+    def test_press_shows_confirmed_before_the_server_answers(self):
+        self.pair()
+        self.make_red()
+        self._stop_server()                     # the request fails, so only the press shows
+        start = len(self.dev.serial)
+        self.dev.press()
+        after = self.dev.serial[start:]
+        shown = [line for line in after if line.startswith("Light -> ")]
+        self.assertEqual(shown[:2], ["Light -> confirmed (blinking green)",
+                                     "Light -> error (both blinking)"], "\n".join(after))
 
     def test_one_press_confirms_every_firing_reminder(self):
         self.pair()
@@ -348,7 +364,7 @@ class DeviceServerTest(unittest.TestCase):
         self.dev.run(POLL_MS + 100)
         self.set_time("08:00")
         self.dev.run(POLL_MS + 100)
-        self.assertEqual(self.dev.light(), "red")
+        self.assertEqual(self.dev.pattern(), "firing")
         self.dev.press()
         self.assertIn("Confirmed: 2", self.dev.log())
         self.assertEqual(len(self.events("confirmation")), 2)
@@ -356,7 +372,7 @@ class DeviceServerTest(unittest.TestCase):
     def test_button_does_nothing_unless_red(self):
         self.pair()
         self.dev.press()
-        self.assertEqual(self.dev.light(), "off")
+        self.assertEqual(self.dev.pattern(), "waiting")
         self.assertIn("Button pressed", self.dev.log())
         self.assertEqual(self.dev.count("POST /api/confirmations"), 0)
         self.assertEqual(self.events("confirmation"), [])
@@ -373,14 +389,14 @@ class DeviceServerTest(unittest.TestCase):
         self.dev.press()
         self.set_time("09:00")
         self.dev.run(POLL_MS + 100)
-        self.assertEqual(self.dev.light(), "off")
+        self.assertEqual(self.dev.pattern(), "waiting")
 
     def test_missed_reminder_turns_off(self):
         self.pair()
         self.make_red()
         self.set_time("09:00")
         self.dev.run(POLL_MS + 100)
-        self.assertEqual(self.dev.light(), "off")
+        self.assertEqual(self.dev.pattern(), "waiting")
         self.assertEqual(len(self.events("missed")), 1)
 
     def test_confirmation_retried_until_server_returns(self):
@@ -389,9 +405,8 @@ class DeviceServerTest(unittest.TestCase):
         polls_before = self.dev.count("GET /api/status")
         self._stop_server()
         self.dev.press()
-        self.assertEqual(self.dev.light(), "green")
-        self.dev.run(2 * RETRY_MS + 100)        # still down: keeps retrying, stays green
-        self.assertEqual(self.dev.light(), "green")
+        self.dev.run(2 * RETRY_MS + 100)        # still down: keeps retrying, shows the error
+        self.assertEqual(self.dev.pattern(), "error")
         self.assertGreaterEqual(self.dev.count("Confirmation POST -> HTTP -1"), 3, self.dev.log())
         self.assertEqual(self.dev.count("GET /api/status"), polls_before, "no polling while pending")
 
@@ -399,51 +414,60 @@ class DeviceServerTest(unittest.TestCase):
         self.dev.run(RETRY_MS + 100)
         self.assertEqual(self.dev.count("Confirmation POST -> HTTP 200"), 1, self.dev.log())
         self.dev.run(2 * POLL_MS)
-        self.assertEqual(self.dev.light(), "green")
+        self.assertEqual(self.dev.pattern(), "confirmed")
         self.assertEqual(len(self.events("confirmation")), 1)
         self.assertEqual(self.status(), "confirmed")
+
+    def test_server_unreachable_shows_error_until_it_returns(self):
+        self.pair()
+        self.make_red()
+        self._stop_server()
+        self.dev.run(POLL_MS + 100)
+        self.assertIn("Poll failed, HTTP -1", self.dev.log())
+        self.assertEqual(self.dev.pattern(), "error")
+        self._start_server()
+        self.dev.run(POLL_MS + 100)
+        self.assertEqual(self.dev.pattern(), "firing")
 
     def test_wifi_drop_and_reconnect(self):
         self.pair()
         self.dev.cmd("wifi down")
+        self.assertEqual(self.dev.pattern(), "error")
         self.dev.run(30_000)
         self.assertIn("WiFi connect failed, will retry.", self.dev.log())
         self.add_reminder("08:00", "09:00")
         self.set_time("08:00")
         self.dev.cmd("wifi up")
         self.dev.run(25_000)                     # rejoin (up to 20 s) + one poll
-        self.assertEqual(self.dev.light(), "red", self.dev.log())
+        self.assertEqual(self.dev.pattern(), "firing", self.dev.log())
 
     def test_press_while_wifi_down_changes_nothing(self):
         self.pair()
         self.make_red()
-        self.dev.cmd("trace on")
         self.dev.cmd("wifi down")
-        self.dev.run(5_000)
-        # Both LEDs blink together while the device tries to rejoin.
-        blink = [(r, g) for _, r, g in self.dev.led_trace()]
-        self.assertIn((1, 1), blink)
-        self.assertIn((0, 0), blink)
-        self.assertGreaterEqual(blink.count((1, 1)), 5)
+        self.assertEqual(self.dev.pattern(5_000), "error", "both blink while rejoining")
 
+        start = len(self.dev.serial)
+        self.dev.cmd("trace on")
         self.dev.press(hold_ms=500)              # short press: never even read
         self.dev.cmd("button down")              # held across a rejoin attempt: read, ignored
         self.dev.run(45_000)
         self.dev.cmd("button up")
         self.dev.run(100)
         self.assertIn("Ignored: no WiFi", self.dev.log())
-        self.assertEqual(self.dev.light(), "red")
-        self.assertNotIn((0, 1), [(r, g) for _, r, g in self.dev.led_trace()], "never green")
+        shown = [(int(m[2]), int(m[3])) for m in map(Device.LED.match, self.dev.serial[start:]) if m]
+        self.assertNotIn((0, 1), shown, "never green")
+        self.assertEqual(self.dev.pattern(), "error")
 
         self.dev.cmd("wifi up")
         self.dev.run(25_000)                     # rejoin + polls
-        self.assertEqual(self.dev.light(), "red")
+        self.assertEqual(self.dev.pattern(), "firing")
         self.assertEqual(self.dev.count("POST /api/confirmations"), 0)
         self.assertEqual(self.events("confirmation"), [])
         self.assertEqual(self.status(), "firing")
 
         self.dev.press()                         # online again: the button works
-        self.assertEqual(self.dev.light(), "green")
+        self.assertEqual(self.dev.pattern(), "confirmed")
         self.assertEqual(len(self.events("confirmation")), 1)
 
     def test_power_loss_keeps_token_and_shows_server_state(self):
@@ -452,23 +476,27 @@ class DeviceServerTest(unittest.TestCase):
         self.reboot()
         self.assertIn("Token found", self.dev.log())
         self.dev.run(100)                        # first poll right after boot
-        self.assertEqual(self.dev.light(), "red")
+        self.assertEqual(self.dev.pattern(), "firing")
         self.dev.press()
         self.reboot()
         self.dev.run(100)
-        self.assertEqual(self.dev.light(), "green")
+        self.assertEqual(self.dev.pattern(), "confirmed")
         self.assertEqual(self.dev.count("POST /api/devices/claims"), 0, "no new pairing")
         self.assertEqual(len(self.events("confirmation")), 1)
 
-    def test_server_error_status_keeps_light(self):
+    def test_server_error_status_shows_error(self):
         self.pair()
         self.make_red()
         with mock.patch.object(self.httpd.store, "status", side_effect=sqlite3.Error("fault")), \
                 self.assertLogs(reminder_server.log, "ERROR"):   # keeps the traceback quiet
             self.assertEqual(self.status(), "error")
             self.dev.run(POLL_MS + 100)
-        self.assertIn("Server reports status error", self.dev.log())
-        self.assertEqual(self.dev.light(), "red")
+            self.assertIn("Server reports status error", self.dev.log())
+            self.assertEqual(self.dev.pattern(), "error")
+            self.dev.press()                     # last status was firing: the press counts
+        self.assertEqual(len(self.events("confirmation")), 1)
+        self.dev.run(POLL_MS + 100)
+        self.assertEqual(self.dev.pattern(), "confirmed")
 
     def test_deleted_device_pairs_again(self):
         self.pair()
@@ -482,7 +510,7 @@ class DeviceServerTest(unittest.TestCase):
         self.assertEqual(self.devices_on_server()[LIGHT_ID]["status"], "pending")
         self.admin("POST", f"/api/devices/{LIGHT_ID}/approve", {"name": "Desk light"})
         self.dev.run(CLAIM_MS + 100)
-        self.assertEqual(self.dev.light(), "red", self.dev.log())
+        self.assertEqual(self.dev.pattern(), "firing", self.dev.log())
 
     def test_erased_flash_gets_409_until_device_deleted(self):
         self.pair()

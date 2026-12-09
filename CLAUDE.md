@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
-(off / red / green) fetched from a web app over REST, and confirms reminders with a button.
+(steady green / blinking red / blinking green) fetched from a web app over REST, and confirms reminders with a button.
 
 ## Read first
 - `docs/api-v2.md` and `docs/openapi.yaml` are the **contract** between device and

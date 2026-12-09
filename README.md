@@ -2,14 +2,17 @@
 
 A small desk light that shows a reminder state, driven by a web app over REST.
 
-| State | Light | Meaning |
-|-------|-------|---------|
-| off   | none  | Nothing to do |
-| red   | red LED | Do the thing now |
-| green | green LED | Already done |
+| Status | Light | Meaning |
+|--------|-------|---------|
+| waiting | steady green | Nothing to do |
+| firing | blinking red | Do the thing now |
+| confirmed | blinking green | Already done |
+
+Both LEDs blinking means an error; red and green in turn means pairing. Details:
+[docs/firmware.md](docs/firmware.md).
 
 A web app decides the state. An Arduino Nano ESP32 polls it over Wi-Fi and shows it.
-Pressing the button while the light is red turns it green and confirms the reminder,
+Pressing the button while red blinks confirms the reminder,
 so the web app can track what got done.
 
 ```

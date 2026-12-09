@@ -7,7 +7,8 @@
 //   button down|up    hold or release the button (active LOW, like INPUT_PULLUP)
 //   wifi down|up      take the network away or give it back
 //   trace on|off      print "[led] t=<ms> red=<0|1> green=<0|1>" whenever the LEDs
-//                     show something new (held for at least one delay())
+//                     show something new (held for at least one delay()); "trace on"
+//                     also reports what they show at the next delay()
 //   state             report only
 //   quit              exit
 //
@@ -335,6 +336,7 @@ int main() {
       g_wifiUp = arg == "up";
     } else if (cmd == "trace" && (arg == "on" || arg == "off")) {
       g_trace = arg == "on";
+      g_tracedRed = g_tracedGreen = -1;   // the next delay() reports the current LEDs
     } else if (cmd == "state") {
     } else if (cmd == "quit") {
       break;

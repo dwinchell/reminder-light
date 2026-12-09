@@ -35,8 +35,8 @@ pairing, state changes, button presses and HTTP result codes.
 The light's id is `rl-` plus its factory MAC, for example `rl-a1b2c3d4e5f6`. The serial
 monitor prints it at boot (`Device id: ...`).
 
-1. A light with no stored token alternates red and green (500 ms each) and asks to be
-   paired every 10 s.
+1. A light with no stored token shows red and green in turn and asks to be paired every
+   10 s.
 2. Approve it on the server with `POST /api/devices/<id>/approve` and a name (see
    [api-v2.md](api-v2.md), "Pairing a light").
 3. Within 10 s the light gets its token, stores it in flash (`Preferences`, namespace
@@ -54,22 +54,26 @@ claim gets 409 until you delete the device on the server.
 | `POLL_INTERVAL_MS` | 10000 | How often to ask the server for the status |
 | `RETRY_INTERVAL_MS` | 5000 | Retry delay for an unreported confirmation |
 | `CLAIM_INTERVAL_MS` | 10000 | How often to repeat the pairing claim |
-| `PAIR_BLINK_MS` | 500 | Red and green alternation while pairing |
+| `BLINK_MS` | 500 | On (and off) time of every blinking pattern |
 | `PIN_RED`, `PIN_GREEN`, `PIN_BUTTON` | D2, D3, D4 | See [hardware/wiring.md](hardware/wiring.md) |
 
 ## Behavior
 
 See [architecture.md](architecture.md). Summary: poll `GET /api/status`, show it, and on
-a button press while red turn green and confirm every firing reminder with retry.
+a button press while firing show confirmed and confirm every firing reminder with retry.
+
+Every blink is 500 ms on, 500 ms off (`BLINK_MS`).
 
 | Light | Meaning |
 |-------|---------|
-| Off | Status `waiting` |
-| Red | Status `firing` |
-| Green | Status `confirmed` |
-| Both blink together (250 ms) | Joining Wi-Fi |
-| Red and green take turns (500 ms) | Not paired yet |
-| Unchanged | Status `error`, or the server cannot be reached |
+| Steady green | Status `waiting`: nothing due |
+| Blinking red | Status `firing`: do it now |
+| Blinking green | Status `confirmed`: done |
+| Both blink together | Error: no Wi-Fi, server unreachable, server reports `error`, an unexpected reply, a confirmation not yet delivered, or a pairing claim refused |
+| Red and green in turn | Pairing: waiting for approval |
+
+After the boot self-test (red, then green) the light shows the error pattern until Wi-Fi
+is up. The serial log says `Light -> ...` on every change, and why on errors.
 
 Why these choices: [decisions/0009-light-display-for-reminders-api.md](decisions/0009-light-display-for-reminders-api.md).
 
