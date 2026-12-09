@@ -1,0 +1,9 @@
+{
+  "name": "reminder-light-web",
+  "private": true,
+  "type": "module",
+  "description": "Reminder Light PWA. No build step; package.json exists only to run the unit tests.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

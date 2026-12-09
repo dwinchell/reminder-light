@@ -15,7 +15,7 @@ Last updated: 2026-12-09.
 | Server (`server/reminder_server.py`) | Moved to the reminders API 2026-12-09: 53 automated tests pass (Python 3.13, Linux), and the new `server/smoke_test.sh` passes 36 checks against a local run. Not deployed yet; needs the two new SSM parameters ([deploy-aws.md](deploy-aws.md)). Previous version (api.md): built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Running on the home LAN over plain HTTP; all checks in [testing.md](testing.md) section 2 pass against it (2026-12-08). Deployed on AWS 2026-12-08: `server/smoke_test.sh` (22 checks: every status code in [api.md](api.md), red to completion to green, duplicate completion recorded once, TLS and proxy) passes over HTTPS (2026-12-08) |
 | AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08, moved from Ubuntu 24.04 to Fedora 45 the same day. `terraform validate` and `fmt -check` pass (Terraform 1.17.2); boot script renders and passes `bash -n`; Fedora 45 arm64 AMIs confirmed in us-east-1. Applied 2026-12-08. Verified on the instance the same day: Caddy serves a valid Let's Encrypt certificate, proxies only `/api/*` (other paths 404), and redirects plain HTTP to HTTPS (308); the server reads both tokens from SSM. Not checked: dnf5-automatic updates, SELinux settings |
 | Reminders API ([api-v2.md](api-v2.md), [openapi.yaml](openapi.yaml)) | Agreed 2026-12-08. `openapi.yaml` passes openapi-spec-validator (2026-12-09). Implemented in the server code (2026-12-09, tested, not deployed). Not implemented in the firmware. Push notifications and the `before_id` event filter were added to the contract 2026-12-09 and are not implemented |
-| Web app UI | Not built (the server is API only) |
+| Web app ([web-app.md](web-app.md)) | Built 2026-12-09: 17 unit tests pass, full walk-through in headless Chromium against the local server passes. Not deployed, not tried on the phone, no push notifications yet |
 
 ## Open items
 
@@ -24,7 +24,7 @@ Last updated: 2026-12-09.
   `terraform apply`, then `server/smoke_test.sh`. The deployed light (if any) stops
   working until it runs the new firmware.
 - Confirm the SparkFun resistor quantity (2 or 4) from the order email. The build needs 2.
-- Build a web app UI (or scheduler) on top of the server; for now use `curl` or cron.
+- Web app: add push notifications, deploy it (GitHub Actions), try it on the phone.
 - Compile the reminders API firmware for the board (Arduino IDE Verify).
 - Point the device at the AWS server: set `SERVER_URL` (bare origin, HTTPS) and `ENROLLMENT_TOKEN`
   (from SSM, see [deploy-aws.md](deploy-aws.md)) in `secrets.h`.

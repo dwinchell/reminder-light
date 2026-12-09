@@ -54,6 +54,7 @@ ADMIN_TOKEN=... ENROLLMENT_TOKEN=... APP_PASSWORD=... python reminder_server.py
 | Breadboard and box assembly | [docs/hardware/assembly.md](docs/hardware/assembly.md) |
 | Firmware setup and behavior | [docs/firmware.md](docs/firmware.md) |
 | Running the server, tokens, scheduling | [docs/server.md](docs/server.md) |
+| Phone web app (PWA): screens, running it locally | [docs/web-app.md](docs/web-app.md) |
 | Deploying the server to AWS (Terraform) | [docs/deploy-aws.md](docs/deploy-aws.md) |
 | Testing and troubleshooting | [docs/testing.md](docs/testing.md) |
 | What is verified, open items | [docs/status.md](docs/status.md) |
