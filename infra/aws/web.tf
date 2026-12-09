@@ -8,10 +8,12 @@
 # ---------------------------------------------------------------------------
 
 locals {
-  web_bucket   = "${var.name}-web-${data.aws_caller_identity.current.account_id}"
-  web_prefix   = "web/"
-  github_oidc  = "token.actions.githubusercontent.com"
-  instance_tag = var.name # the instance's Name tag; the deploy role may only target it
+  web_bucket       = "${var.name}-web-${data.aws_caller_identity.current.account_id}"
+  web_prefix       = "web/"
+  github_oidc      = "token.actions.githubusercontent.com"
+  instance_tag     = var.name # the instance's Name tag; the deploy role may only target it
+  github_owner     = split("/", var.github_repository)[0]
+  github_repo_name = split("/", var.github_repository)[1]
   oidc_provider_arn = (
     var.create_github_oidc_provider
     ? aws_iam_openid_connect_provider.github[0].arn
@@ -108,7 +110,13 @@ resource "aws_iam_role" "deploy_web" {
       Condition = {
         StringEquals = {
           "${local.github_oidc}:aud" = "sts.amazonaws.com"
-          "${local.github_oidc}:sub" = "repo:${var.github_repository}:ref:refs/heads/main"
+          # Repositories created or renamed since 2026-07-15 get a sub with numeric ids
+          # (repo:owner@<owner id>/name@<repo id>:...); older ones keep the plain form.
+          # Accept both, each pinned exactly to this repo's main branch.
+          "${local.github_oidc}:sub" = [
+            "repo:${var.github_repository}:ref:refs/heads/main",
+            "repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo_name}@${var.github_repository_id}:ref:refs/heads/main",
+          ]
         }
       }
     }]

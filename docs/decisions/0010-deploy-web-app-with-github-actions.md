@@ -12,9 +12,12 @@ files delivered by a pipeline, with Terraform only for infrastructure.
 - A GitHub Actions workflow tests `web/`, uploads it to a private S3 bucket and asks the
   instance, through SSM Run Command, to pull it. The instance keeps no inbound port
   open beyond 80 and 443, and has no SSH.
-- GitHub signs in to AWS with OIDC. The deploy role trusts only
-  `repo:dwinchell/reminder-light:ref:refs/heads/main`, may write only the bucket's
-  `web/` prefix, and may run commands only on the instance tagged as this server.
+- GitHub signs in to AWS with OIDC. The deploy role trusts only this repository's
+  `main` branch, may write only the bucket's `web/` prefix, and may run commands only on
+  the instance tagged as this server. GitHub gives repositories created since
+  2026-07-15 (this one included) an OIDC subject with numeric ids,
+  `repo:dwinchell@<owner id>/reminder-light@<repo id>:ref:refs/heads/main`, so the
+  role accepts that form and the older `repo:dwinchell/reminder-light:ref:refs/heads/main`.
 - Terraform creates the bucket, the OIDC provider and the roles, and nothing else for
   the web app.
 

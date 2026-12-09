@@ -57,6 +57,18 @@ variable "github_repository" {
   default     = "dwinchell/reminder-light"
 }
 
+variable "github_owner_id" {
+  description = "Numeric id of github_repository's owner, for GitHub's id-based OIDC subject. gh api users/<owner> --jq .id"
+  type        = number
+  default     = 2573466
+}
+
+variable "github_repository_id" {
+  description = "Numeric id of github_repository, for GitHub's id-based OIDC subject. gh api repos/<owner>/<repo> --jq .id"
+  type        = number
+  default     = 1488854254
+}
+
 variable "create_github_oidc_provider" {
   description = "Create the account's GitHub OIDC provider. Set false if the account already has one (an account can hold only one per URL)."
   type        = bool
