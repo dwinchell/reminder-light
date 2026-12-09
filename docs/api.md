@@ -4,8 +4,8 @@ This file is the source of truth for device and server. Change it first, then th
 
 > **Being replaced.** A reminders-based contract was agreed on 2026-12-08:
 > [api-v2.md](api-v2.md) and [openapi.yaml](openapi.yaml). The server code moved to it
-> on 2026-12-09 (not deployed yet). The firmware and the deployed AWS server still
-> follow this file.
+> on 2026-12-09 (not deployed yet), and the firmware the same day. Only the deployed AWS
+> server still follows this file.
 
 Status: **implemented on both sides, tested together in simulation only.** The firmware
 implements the device side (compiles, not tested on hardware). The server in `server/`

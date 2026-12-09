@@ -1,14 +1,14 @@
 # CLAUDE.md
 
-Desk reminder light: an Arduino Nano ESP32 shows a reminder state (off / red / green)
-fetched from a web app over REST, and reports button-press completions back.
+Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
+(steady green / blinking red / blinking green) fetched from a web app over REST, and confirms reminders with a button.
 
 ## Read first
-- `docs/api.md` is the **contract** between device and server. Read it before changing
-  firmware or server code. Change the contract there first, then the code.
-- `docs/api-v2.md` and `docs/openapi.yaml` are the reminders contract (reminders,
-  devices, events). The server implements it; the firmware still follows `docs/api.md`.
-  Once the firmware moves too, replace `docs/api.md`.
+- `docs/api-v2.md` and `docs/openapi.yaml` are the **contract** between device and
+  server (reminders, devices, events). Read both before changing firmware or server
+  code. Change the contract there first, then the code.
+- `docs/api.md` is the first contract. Only the deployed AWS server still follows it,
+  until the reminders server is deployed; then replace it.
 - `docs/status.md` says what is verified vs assumed. Update it when that changes.
 
 ## Repo map
