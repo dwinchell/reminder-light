@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-09.
 
 ## Verified vs assumed
 
@@ -14,10 +14,13 @@ Last updated: 2026-12-08.
 | REST contract ([api.md](api.md)) | Implemented on both sides. Device and server tested together in simulation: the real sketch compiled for the PC with g++ 16.2 passes 11 tests against the real server (2026-12-08, Windows). Not tested with the real board |
 | Server (`server/reminder_server.py`) | Built 2026-12-08; 16 automated tests pass on Python 3.10 (Windows). Running on the home LAN over plain HTTP; all checks in [testing.md](testing.md) section 2 pass against it (2026-12-08). Deployed on AWS 2026-12-08: `server/smoke_test.sh` (22 checks: every status code in [api.md](api.md), red to completion to green, duplicate completion recorded once, TLS and proxy) passes over HTTPS (2026-12-08) |
 | AWS hosting ([deploy-aws.md](deploy-aws.md)) | Terraform and boot script written 2026-12-08, moved from Ubuntu 24.04 to Fedora 45 the same day. `terraform validate` and `fmt -check` pass (Terraform 1.17.2); boot script renders and passes `bash -n`; Fedora 45 arm64 AMIs confirmed in us-east-1. Applied 2026-12-08. Verified on the instance the same day: Caddy serves a valid Let's Encrypt certificate, proxies only `/api/*` (other paths 404), and redirects plain HTTP to HTTPS (308); the server reads both tokens from SSM. Not checked: dnf5-automatic updates, SELinux settings |
+| Reminders API ([api-v2.md](api-v2.md), [openapi.yaml](openapi.yaml)) | Agreed 2026-12-08. `openapi.yaml` passes openapi-spec-validator (2026-12-09). Not implemented in server or firmware |
 | Web app UI | Not built (the server is API only) |
 
 ## Open items
 
+- Move the server, firmware, simulation and smoke test to the reminders API, then
+  replace `api.md` with it.
 - Confirm the SparkFun resistor quantity (2 or 4) from the order email. The build needs 2.
 - Build a web app UI (or scheduler) on top of the server; for now use `curl` or cron.
 - Point the device at the AWS server: set `SERVER_URL` (bare origin, HTTPS) and `DEVICE_TOKEN`

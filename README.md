@@ -44,6 +44,7 @@ DEVICE_TOKEN=... ADMIN_TOKEN=... python reminder_server.py
 |-------|------|
 | How the pieces fit, state machine | [docs/architecture.md](docs/architecture.md) |
 | REST API contract (source of truth) | [docs/api.md](docs/api.md) |
+| Next API contract (agreed, not implemented) | [docs/api-v2.md](docs/api-v2.md), [docs/openapi.yaml](docs/openapi.yaml) |
 | Parts list and prices | [docs/hardware/bom.md](docs/hardware/bom.md) |
 | Pin wiring | [docs/hardware/wiring.md](docs/hardware/wiring.md) |
 | Breadboard and box assembly | [docs/hardware/assembly.md](docs/hardware/assembly.md) |

@@ -1,0 +1,578 @@
+openapi: 3.1.0
+info:
+  title: Reminder Light API (reminders)
+  version: 2.0.0-draft
+  description: |
+    Field-level contract for the reminders API. Behaviour that a schema cannot
+    express (windows, reminder states, events, pairing, token rights) is in
+    api-v2.md, next to this file. Read both.
+
+    Status: agreed 2026-12-08, not implemented. The deployed server and the
+    firmware still implement api.md.
+
+    Every operation needs `Authorization: Bearer <token>`, except
+    `POST /api/sessions`, where the password is the credential.
+    Token kinds and their rights are in api-v2.md ("Tokens").
+servers:
+  - url: https://light.example.com
+    description: Bare origin (SERVER_URL). Every path is under /api/.
+security:
+  - bearerAuth: []
+tags:
+  - name: status
+  - name: reminders
+  - name: events
+  - name: devices
+  - name: sessions
+
+paths:
+  /api/status:
+    get:
+      tags: [status]
+      summary: Aggregate status of all reminders
+      description: |
+        Tokens: light, app, admin. Calling it updates the caller's
+        `last_seen_at`. A reply other than 200 means the server could not be
+        reached or failed outright; the caller decides how to show that.
+      operationId: getStatus
+      responses:
+        "200":
+          description: Current aggregate status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+              example: { status: firing }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/confirmations:
+    post:
+      tags: [reminders]
+      summary: Confirm every firing reminder
+      description: |
+        Tokens: light, app, admin. A light or app token may only name its own
+        `device_id`; the admin token may name any id (for example "web" or
+        "cli"). Writes one `confirmation` event per reminder confirmed. Safe to
+        retry: a repeat finds nothing firing and replies with `confirmed: 0`.
+      operationId: confirmAll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmationRequest" }
+            example: { device_id: rl-a1b2c3d4e5f6 }
+      responses:
+        "200":
+          description: Number of reminders confirmed (flat, for the device parser)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmationResult" }
+              example: { confirmed: 2 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/reminders:
+    get:
+      tags: [reminders]
+      summary: List reminders
+      description: "Tokens: light, app, admin."
+      operationId: listReminders
+      responses:
+        "200":
+          description: All reminders, ordered by begin_time
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reminders]
+                properties:
+                  reminders:
+                    type: array
+                    items: { $ref: "#/components/schemas/Reminder" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [reminders]
+      summary: Create a reminder
+      description: "Tokens: app, admin."
+      operationId: createReminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReminderCreate" }
+            example:
+              name: Morning meds
+              description: Two pills with breakfast
+              begin_time: "07:00"
+              end_time: "09:00"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/reminders/{reminder_id}:
+    parameters:
+      - $ref: "#/components/parameters/ReminderId"
+    get:
+      tags: [reminders]
+      summary: Read a reminder
+      description: "Tokens: light, app, admin."
+      operationId: getReminder
+      responses:
+        "200":
+          description: The reminder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [reminders]
+      summary: Update some fields of a reminder
+      description: |
+        Tokens: app, admin. Only the fields sent change. Never writes events;
+        see api-v2.md ("Edits") for the effect on state.
+      operationId: updateReminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReminderUpdate" }
+            example: { enabled: false }
+      responses:
+        "200":
+          description: The updated reminder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [reminders]
+      summary: Delete a reminder
+      description: "Tokens: app, admin. Its events are kept."
+      operationId: deleteReminder
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/events:
+    get:
+      tags: [events]
+      summary: List events, newest first
+      description: "Tokens: app, admin. All filters combine with AND."
+      operationId: listEvents
+      parameters:
+        - name: reminder_id
+          in: query
+          schema: { $ref: "#/components/schemas/ReminderIdValue" }
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/EventType" }
+        - name: device_id
+          in: query
+          schema: { $ref: "#/components/schemas/DeviceIdValue" }
+        - name: since
+          in: query
+          description: Only events with occurred_at at or after this time (UTC, ISO 8601)
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          description: Only events with occurred_at before this time (UTC, ISO 8601)
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+      responses:
+        "200":
+          description: Matching events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/devices:
+    get:
+      tags: [devices]
+      summary: List devices (lights and apps), including pending lights
+      description: "Tokens: app, admin."
+      operationId: listDevices
+      responses:
+        "200":
+          description: All devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: "#/components/schemas/Device" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/devices/claims:
+    post:
+      tags: [devices]
+      summary: A light asks to be paired, then polls for its token
+      description: |
+        Token: enrollment only. The light sends this until it gets its token.
+        See api-v2.md ("Pairing a light"). Replies are flat for the device parser.
+      operationId: claimDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              additionalProperties: false
+              properties:
+                device_id: { $ref: "#/components/schemas/LightId" }
+            example: { device_id: rl-a1b2c3d4e5f6 }
+      responses:
+        "200":
+          description: Approved. The token is in this reply once and never again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, token]
+                properties:
+                  status: { const: approved }
+                  token: { $ref: "#/components/schemas/Token" }
+        "202":
+          description: Waiting for approval (the first claim creates the pending device)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: pending }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: |
+            This id is already paired and its token was already delivered.
+            Delete the device to pair it again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/devices/{device_id}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    delete:
+      tags: [devices]
+      summary: Revoke a device (or reject a pending light)
+      description: |
+        Tokens: app, admin. Its token stops working at once. Its events are kept.
+        An app logs out by deleting its own device.
+      operationId: deleteDevice
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/devices/{device_id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    post:
+      tags: [devices]
+      summary: Approve a pending light
+      description: "Tokens: app, admin."
+      operationId: approveDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { $ref: "#/components/schemas/DeviceName" }
+            example: { name: Desk light }
+      responses:
+        "200":
+          description: The approved device
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The device is not pending
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/sessions:
+    post:
+      tags: [sessions]
+      summary: Log in an app (phone or browser)
+      description: |
+        No token: the password is the credential. Creates an `app` device with a
+        generated id and returns its token. Failed attempts are rate limited.
+      operationId: createSession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, name]
+              additionalProperties: false
+              properties:
+                password: { type: string, minLength: 1, maxLength: 200 }
+                name: { $ref: "#/components/schemas/DeviceName" }
+            example: { password: "...", name: Phone }
+      responses:
+        "201":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_id, token]
+                properties:
+                  device_id: { $ref: "#/components/schemas/AppId" }
+                  token: { $ref: "#/components/schemas/Token" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429":
+          description: Too many failed attempts; try again later
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Admin, app, light or enrollment token (see api-v2.md, "Tokens").
+
+  parameters:
+    ReminderId:
+      name: reminder_id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/ReminderIdValue" }
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/DeviceIdValue" }
+
+  responses:
+    BadRequest:
+      description: Malformed body, unknown field, or invalid value
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or wrong token (or wrong password)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Valid token, but its kind may not do this, or it named another device
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such reminder or device
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [waiting, firing, confirmed, error]
+          description: Rules in api-v2.md ("Aggregate status").
+
+    ReminderIdValue:
+      type: string
+      description: Server-assigned.
+      pattern: "^rem-[0-9a-f]{8}$"
+      examples: [rem-3f9a1c07]
+
+    TimeOfDay:
+      type: string
+      description: Local time of day, 24-hour HH:MM, in the reminder's timezone.
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      examples: ["07:00"]
+
+    ReminderState:
+      type: string
+      enum: [waiting, firing, confirmed]
+
+    Reminder:
+      type: object
+      required: [id, name, description, enabled, begin_time, end_time, timezone, active, state]
+      properties:
+        id: { $ref: "#/components/schemas/ReminderIdValue" }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        enabled: { type: boolean }
+        begin_time: { $ref: "#/components/schemas/TimeOfDay" }
+        end_time: { $ref: "#/components/schemas/TimeOfDay" }
+        timezone:
+          type: string
+          description: IANA time zone name.
+          examples: [America/New_York]
+        active:
+          type: boolean
+          readOnly: true
+          description: Enabled and the current time is inside the window.
+        state:
+          readOnly: true
+          $ref: "#/components/schemas/ReminderState"
+
+    ReminderCreate:
+      type: object
+      required: [name, begin_time, end_time]
+      additionalProperties: false
+      description: begin_time must differ from end_time.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000, default: "" }
+        enabled: { type: boolean, default: true }
+        begin_time: { $ref: "#/components/schemas/TimeOfDay" }
+        end_time: { $ref: "#/components/schemas/TimeOfDay" }
+        timezone: { type: string, default: America/New_York }
+
+    ReminderUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Any subset of the writable fields. begin_time must still differ from end_time.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        enabled: { type: boolean }
+        begin_time: { $ref: "#/components/schemas/TimeOfDay" }
+        end_time: { $ref: "#/components/schemas/TimeOfDay" }
+        timezone: { type: string }
+
+    EventType:
+      type: string
+      enum: [activation, confirmation, missed]
+
+    Event:
+      type: object
+      required: [id, reminder_id, type, occurred_at, device_id]
+      properties:
+        id: { type: integer }
+        reminder_id: { $ref: "#/components/schemas/ReminderIdValue" }
+        type: { $ref: "#/components/schemas/EventType" }
+        occurred_at:
+          type: string
+          format: date-time
+          description: UTC, ISO 8601. For activation and missed, the window boundary.
+          examples: ["2026-12-08T12:00:00Z"]
+        device_id:
+          description: Set on confirmation, null otherwise.
+          oneOf:
+            - { $ref: "#/components/schemas/DeviceIdValue" }
+            - { type: "null" }
+
+    LightId:
+      type: string
+      description: rl- plus the ESP32 factory MAC, 12 lowercase hex digits.
+      pattern: "^rl-[0-9a-f]{12}$"
+      examples: [rl-a1b2c3d4e5f6]
+
+    AppId:
+      type: string
+      description: Server-generated for each app login.
+      pattern: "^app-[0-9a-f]{8}$"
+      examples: [app-7f3a9c01]
+
+    DeviceIdValue:
+      type: string
+      description: |
+        A light or app id. On confirmations made with the admin token, any
+        1-64 characters of letters, digits, - and _.
+      pattern: "^[A-Za-z0-9_-]{1,64}$"
+
+    DeviceName: { type: string, minLength: 1, maxLength: 100 }
+
+    Token:
+      type: string
+      description: 64 lowercase hex digits. The server stores only a hash.
+      pattern: "^[0-9a-f]{64}$"
+
+    Device:
+      type: object
+      required: [id, kind, name, status, created_at, last_seen_at]
+      properties:
+        id: { $ref: "#/components/schemas/DeviceIdValue" }
+        kind: { type: string, enum: [light, app] }
+        name:
+          description: Null for a light that is still pending.
+          oneOf:
+            - { $ref: "#/components/schemas/DeviceName" }
+            - { type: "null" }
+        status:
+          type: string
+          enum: [pending, approved]
+          description: Apps are approved when they log in.
+        created_at: { type: string, format: date-time }
+        last_seen_at:
+          description: Last authenticated call by this device (UTC), null if none yet.
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: "null" }
+
+    ConfirmationRequest:
+      type: object
+      required: [device_id]
+      additionalProperties: false
+      properties:
+        device_id: { $ref: "#/components/schemas/DeviceIdValue" }
+
+    ConfirmationResult:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed: { type: integer, minimum: 0 }
