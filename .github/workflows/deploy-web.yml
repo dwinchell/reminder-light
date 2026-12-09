@@ -1,0 +1,83 @@
+# Tests the web app on every push and pull request that touches it, and deploys it
+# from main: uploads web/ to S3, then has the server pull it through SSM.
+# Setup and the repository variables it needs: docs/deploy-aws.md, "Web app".
+name: Web app
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/deploy-web.yml"]
+  pull_request:
+    paths: ["web/**", ".github/workflows/deploy-web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Unit tests
+        working-directory: web
+        run: node --test
+
+  deploy:
+    needs: test
+    # Only from main, and only once the infrastructure exists (the variables are set).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC token for AWS; no AWS keys are stored
+    concurrency:
+      group: deploy-web
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+      SERVER_NAME: ${{ vars.SERVER_NAME || 'reminder-light' }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload web/ to S3
+        run: >
+          aws s3 sync web/ "s3://$WEB_BUCKET/web/" --delete
+          --exclude "test/*" --exclude "tools/*" --exclude "package.json"
+
+      - name: Have the server pull the new files
+        run: |
+          instance=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=$SERVER_NAME" "Name=instance-state-name,Values=running" \
+            --query "Reservations[].Instances[].InstanceId" --output text)
+          if [ -z "$instance" ] || [ "$(echo "$instance" | wc -w)" -ne 1 ]; then
+            echo "Expected one running instance named $SERVER_NAME, found: '$instance'" >&2
+            exit 1
+          fi
+          command=$(aws ssm send-command --instance-ids "$instance" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy web app ${GITHUB_SHA::7}" \
+            --parameters 'commands=["/usr/local/bin/reminder-light-sync-web"]' \
+            --query Command.CommandId --output text)
+          status=0
+          aws ssm wait command-executed --command-id "$command" --instance-id "$instance" || status=$?
+          aws ssm get-command-invocation --command-id "$command" --instance-id "$instance" \
+            --query "[Status, StandardOutputContent, StandardErrorContent]" --output text
+          exit $status
+
+      - name: Check the site serves this version
+        if: env.SITE_URL != ''
+        run: |
+          curl -fsS "$SITE_URL/" | grep -q "<title>Reminder Light</title>"
+          curl -fsS "$SITE_URL/sw.js" | cmp -s - web/sw.js
+          echo "$SITE_URL is serving the new web app"

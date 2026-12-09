@@ -51,6 +51,18 @@ variable "snapshot_retain_count" {
   default     = 7
 }
 
+variable "github_repository" {
+  description = "GitHub owner/repo whose main branch may deploy the web app (OIDC)."
+  type        = string
+  default     = "dwinchell/reminder-light"
+}
+
+variable "create_github_oidc_provider" {
+  description = "Create the account's GitHub OIDC provider. Set false if the account already has one (an account can hold only one per URL)."
+  type        = bool
+  default     = true
+}
+
 variable "admin_token_parameter" {
   description = "SSM Parameter Store name (SecureString) holding ADMIN_TOKEN. Create it before apply."
   type        = string
