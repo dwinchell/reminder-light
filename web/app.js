@@ -10,8 +10,9 @@ import { onUnauthorized } from "./api.js";
 import { mountDevices } from "./devices/index.js";
 import { mountEvents } from "./events/index.js";
 import { mountNow } from "./now/index.js";
+import { disablePush, pushState, syncPush } from "./push.js";
 import { mountReminders } from "./reminders/index.js";
-import { forget, loadSession, signIn, signOut } from "./session.js";
+import { forget, getSession, loadSession, signIn, signOut } from "./session.js";
 import { mountConnection } from "./shell/connection.js";
 import { mountLogin } from "./shell/login.js";
 import { mountMenu } from "./shell/menu.js";
@@ -53,6 +54,7 @@ const menu = mountMenu(document.getElementById("overflow-menu"), {
   getItems: () => [
     { label: "Refresh", onSelect: refreshActiveView },
     { label: "Devices", onSelect: () => showView("devices") },
+    ...(pushState() === "on" ? [{ label: "Turn off notifications", onSelect: turnOffPush }] : []),
     { label: "Sign out", onSelect: handleSignOut },
   ],
 });
@@ -64,6 +66,12 @@ if ("serviceWorker" in navigator) {
   // code with the app.
   navigator.serviceWorker.register("sw.js", { type: "module" }).catch((error) => {
     console.warn("Offline support unavailable:", error);
+  });
+  // A push arrived or a notification was confirmed: show the new state.
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type === "reminders-changed" && signedIn) {
+      refreshActiveView();
+    }
   });
 }
 
@@ -102,6 +110,24 @@ function refreshActiveView() {
   activeView()?.refresh?.();
 }
 
+async function turnOffPush() {
+  try {
+    await disablePush(getSession().deviceId);
+    showToast("Notifications off.");
+  } catch (error) {
+    if (error.status !== 401) {
+      showToast(`Couldn't turn off notifications: ${error.message}`);
+    }
+  }
+  refreshActiveView();
+}
+
+// Signing out deletes the device, and the server drops its subscription with
+// it; this only cleans up the browser's side.
+function dropLocalPush() {
+  return disablePush(null).catch((error) => console.warn("Push cleanup failed:", error));
+}
+
 async function handleSignOut() {
   try {
     await signOut();
@@ -113,6 +139,7 @@ async function handleSignOut() {
     );
     return;
   }
+  await dropLocalPush();
   leaveApp();
 }
 
@@ -120,6 +147,9 @@ function enterApp() {
   signedIn = true;
   login.hide();
   showView(viewDefinitions[0].id);
+  // Works out the push state and repairs the subscription, then redraws (the
+  // Now view shows a banner while notifications are off).
+  syncPush(getSession().deviceId).then(() => signedIn && refreshActiveView());
 }
 
 function leaveApp() {
@@ -141,6 +171,7 @@ onUnauthorized(async () => {
     return;
   }
   await forget();
+  await dropLocalPush();
   leaveApp();
   showToast("This device was signed out. Sign in again.");
 });

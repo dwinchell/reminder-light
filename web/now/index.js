@@ -2,6 +2,7 @@
 // it, and a Confirm button while anything is firing.
 import { api } from "../api.js";
 import { render } from "../dom.js";
+import { enablePush, pushState } from "../push.js";
 import { getSession } from "../session.js";
 import {
   describeWindow,
@@ -15,6 +16,10 @@ import {
 const REFRESH_MS = 30_000;
 
 const MARKUP = `
+  <div class="push-banner" data-ref="push" hidden>
+    <p class="push-banner__text" data-ref="pushText"></p>
+    <button class="push-banner__button" type="button" data-ref="pushButton">Turn on</button>
+  </div>
   <div class="status-card" data-ref="card" data-status="loading">
     <p class="status-card__label" data-ref="label">Loading…</p>
     <ul class="status-card__list" data-ref="list"></ul>
@@ -23,6 +28,20 @@ const MARKUP = `
     <button class="status-card__retry" type="button" data-ref="retry" hidden>Retry</button>
   </div>
 `;
+
+// The banner above the card, by push state (push.js). Null hides it.
+export function describePushBanner(state) {
+  if (state === "off") {
+    return { text: "Get a notification when a reminder is due.", button: "Turn on" };
+  }
+  if (state === "blocked") {
+    return {
+      text: "Notifications are blocked. Allow them in the site settings (the lock or ⓘ next to the address, or Android Settings → Apps), then reopen the app.",
+      button: null,
+    };
+  }
+  return null; // on, unavailable, unsupported
+}
 
 // What the card shows. Pure apart from the clock, for tests.
 // `confirmations` maps reminder id to { device, at } for confirmed reminders.
@@ -100,7 +119,16 @@ export function mountNow(root, ctx) {
   let timer = null;
   let loading = null;
 
+  function drawPush() {
+    const banner = describePushBanner(pushState());
+    ref.push.hidden = !banner;
+    ref.pushText.textContent = banner?.text ?? "";
+    ref.pushButton.hidden = !banner?.button;
+    ref.pushButton.textContent = banner?.button ?? "";
+  }
+
   function draw(view) {
+    drawPush();
     ref.card.dataset.status = view.status;
     ref.label.textContent = view.label;
     ref.list.textContent = "";
@@ -176,6 +204,24 @@ export function mountNow(root, ctx) {
     }
   });
   ref.retry.addEventListener("click", refresh);
+  ref.pushButton.addEventListener("click", async () => {
+    ref.pushButton.disabled = true;
+    try {
+      const state = await enablePush(getSession().deviceId);
+      if (state === "on") {
+        ctx.toast("Notifications on.");
+      } else if (state === "unavailable") {
+        ctx.toast("The server has notifications turned off.");
+      }
+    } catch (error) {
+      if (error.status !== 401) {
+        ctx.toast(`Couldn't turn on notifications: ${error.message}`);
+      }
+    } finally {
+      ref.pushButton.disabled = false;
+      drawPush();
+    }
+  });
 
   return {
     title: "Now",

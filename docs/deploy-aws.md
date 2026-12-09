@@ -6,14 +6,15 @@
 |----------|---------|
 | VPC, public subnet, internet gateway | Own network; does not rely on the default VPC |
 | Security group | Inbound 80 and 443 only. No SSH: shell access is via SSM Session Manager |
-| EC2 `t4g.micro`, Fedora 45 Cloud arm64 | Runs `server/reminder_server.py` (systemd) behind Caddy (HTTPS, Let's Encrypt) |
+| EC2 `t4g.micro`, Fedora 45 Cloud arm64 | Runs `server/reminder_server.py` (systemd) behind Caddy (HTTPS, Let's Encrypt). The code arrives by the deploy workflow, not Terraform |
 | EBS data volume (encrypted, gp3) | SQLite database and Caddy certificates. Survives instance replacement |
 | Elastic IP | Stable address for DNS |
 | Route 53 A record (optional) | Only if `route53_zone_id` is set |
 | Data Lifecycle Manager policy | Daily snapshot of the data volume, 7 kept |
-| IAM role | Session Manager, plus read access to the three secret parameters only |
+| IAM role | Session Manager, plus read access to the secret parameters only |
+| S3 bucket, GitHub OIDC deploy role | Where the deploy workflows put the server and the web app; see "Deploying code" |
 
-The tokens and the app password are not in Terraform. They live in SSM Parameter Store,
+The tokens, the app password and the push key are not in Terraform. They live in SSM Parameter Store,
 and the server reads them at start, so they never reach `terraform.tfstate` or the
 instance's disk.
 
@@ -53,6 +54,27 @@ Read one back (for the firmware's `secrets.h`, an app login or your scripts):
 MSYS_NO_PATHCONV=1 aws ssm get-parameter --region us-east-1 --name /reminder-light/enrollment-token --with-decryption --query Parameter.Value --output text
 ```
 
+Push notifications need a key pair (optional: without it the server runs with push off,
+and the app does not offer notifications). This creates the private key and stores it;
+the server derives the public key from it:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+```
+
+```bash
+MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-1 --name /reminder-light/vapid-private-key --type SecureString --value file://vapid.pem
+```
+
+Then delete the local copy (the parameter is the only one needed):
+
+```bash
+rm vapid.pem
+```
+
+Replacing this key ends every phone's subscription; each phone subscribes again the
+next time the app opens.
+
 Moving an existing deployment from the first API ([api.md](api.md)) to the reminders
 API: create the enrollment token and app password parameters before `terraform apply`,
 or the server cannot start. The old `/reminder-light/device-token` parameter is no
@@ -79,7 +101,7 @@ zone; the zone's other records are not touched.
 
 Caddy serves the REST API under `https://<domain_name>/api/` and the web app
 ([web-app.md](web-app.md)) at every other path. The web app's files are not deployed by
-Terraform; see "Web app" below.
+Terraform; see "Deploying code" below.
 
 ## 3. Apply
 
@@ -107,8 +129,9 @@ terraform apply
 If you did not set `route53_zone_id`, create an A record for `domain_name` pointing at
 the `public_ip` output. Caddy retries the certificate until DNS resolves.
 
-First boot takes a few minutes (packages, then the certificate). Then check, with the
-admin token from step 1:
+First boot takes a few minutes (packages, then the certificate). The server code is
+not part of the instance: on a new setup, follow "Deploying code" below before the API
+answers. Then check, with the admin token from step 1:
 
 ```bash
 curl -s -H "Authorization: Bearer <admin-token>" https://<domain_name>/api/status
@@ -121,25 +144,33 @@ Set `SERVER_URL` in the device's `secrets.h` to the `server_url` output (the ori
 `/api`; the firmware adds the path). The `api_base_url` output is the base for scripts and
 a scheduler.
 
-## Web app
+## Deploying code
 
-Terraform creates only the infrastructure for the web app: a private S3 bucket, the
-GitHub OIDC provider, a deploy role that only this repository's `main` branch can assume,
-and read access to the bucket for the instance. The files are deployed by the GitHub
-Actions workflow `.github/workflows/deploy-web.yml`, on every push to `main` that
-changes `web/`. It stores no AWS keys. Why:
-[decisions/0010-deploy-web-app-with-github-actions.md](decisions/0010-deploy-web-app-with-github-actions.md).
+Terraform creates only the infrastructure: a private S3 bucket, the GitHub OIDC
+provider, a deploy role that only this repository's `main` branch can assume, and read
+access to the bucket for the instance. The code is deployed by two GitHub Actions
+workflows, which store no AWS keys. Why:
+[decisions/0010-deploy-web-app-with-github-actions.md](decisions/0010-deploy-web-app-with-github-actions.md)
+and [decisions/0011-deploy-server-with-github-actions.md](decisions/0011-deploy-server-with-github-actions.md).
+
+| Workflow | Runs on a push to `main` that changes | Uploads to | Instance script |
+|----------|---------------------------------------|------------|-----------------|
+| Web app (`deploy-web.yml`) | `web/` | `s3://<web_bucket>/web/` | `reminder-light-sync-web`: downloads the files and swaps them in |
+| Server (`deploy-server.yml`) | `server/` | `s3://<web_bucket>/server/reminder_server.py` | `reminder-light-sync-server`: installs the file and restarts the service if it changed |
+
+Each workflow:
 
 | Step | What happens |
 |------|--------------|
-| 1 | `node --test` in `web/` (also on pull requests) |
+| 1 | Unit tests (also on pull requests) |
 | 2 | Sign in to AWS as the deploy role, through GitHub OIDC |
-| 3 | `aws s3 sync web/ s3://<web_bucket>/web/ --delete` (tests and tools left out) |
-| 4 | SSM Run Command on the instance tagged `Name = reminder-light`: `/usr/local/bin/reminder-light-sync-web` downloads the files and swaps them in |
-| 5 | Fetch the site and check it serves the new `sw.js` |
+| 3 | Upload to S3 |
+| 4 | SSM Run Command on the instance tagged `Name = reminder-light` runs the instance script |
+| 5 | Check the site: the web app serves the new `sw.js`; the API answers |
 
-The instance also runs the sync script at first boot, so a replaced instance serves the
-last deployed app.
+The instance also runs both scripts at first boot, so a replaced instance runs the last
+deployed server and app. A server change no longer replaces the instance: the restart
+takes a second or two.
 
 ### Set it up once
 
@@ -175,12 +206,24 @@ gh variable set AWS_REGION --body "$(terraform output -raw region)"
 gh variable set SITE_URL --body "$(terraform output -raw server_url)"
 ```
 
-4. Run the workflow once by hand: Actions, Web app, Run workflow (on `main`).
+4. Run both workflows once by hand: Actions, Server, Run workflow (on `main`), then the
+   same for Web app.
 
-Until `AWS_DEPLOY_ROLE_ARN` is set, the workflow only runs the tests.
+Until `AWS_DEPLOY_ROLE_ARN` is set, the workflows only run the tests.
 
 To roll back, revert the change on `main`; the workflow deploys the reverted files. The
 bucket also keeps replaced files for 30 days (versioning).
+
+### Moving from a server embedded in user data (before 2026-12-09)
+
+Earlier versions put the server file in the instance's user data. It outgrew EC2's
+16 KB user data limit once push was added. To move:
+
+1. Create the push key parameter (step 1), if you want push.
+2. `terraform apply` from the branch or commit that has this change. The boot script
+   changed, so the instance is replaced, and the new one has no server yet: the API is
+   offline until step 3 (the web app still loads).
+3. Run the Server workflow (Actions, Server, Run workflow, on `main` once merged).
 
 ## Operating it
 
@@ -195,8 +238,10 @@ aws ssm start-session --region us-east-1 --target <instance_id>
 | Server logs | `journalctl -u reminder-light -f` |
 | Caddy logs | `journalctl -u caddy -f` |
 | Pull the web app again by hand | `sudo /usr/local/bin/reminder-light-sync-web` |
+| Pull the server again by hand | `sudo /usr/local/bin/reminder-light-sync-server` |
 | First-boot log | `/var/log/cloud-init-output.log` |
-| Deploy a server code change | `terraform apply`. The server file is embedded in the instance's user data, so a change replaces the instance (a few minutes offline; the device keeps its last light). Data and IP carry over |
+| Deploy a server code change | Merge to `main`; the Server workflow deploys it. `terraform apply` is only for infrastructure |
+| Turn push on or off | Create or delete `/reminder-light/vapid-private-key`, then `sudo systemctl restart reminder-light`. The log says `push notifications on` when it found the key |
 | Rotate a secret | `aws ssm put-parameter ... --overwrite`, then `sudo systemctl restart reminder-light` on the instance, and update your scripts. A new enrollment token needs new firmware; paired lights keep working. A light or app token is revoked by deleting the device (`DELETE /api/devices/{id}`) |
 | Apply a kernel update | Updates install daily through `dnf5-automatic`, but the instance does not reboot itself: `sudo systemctl reboot` |
 | Move to a newer Fedora image or release | For a new release, raise `fedora_version` in `terraform.tfvars` first. Then `terraform apply -replace=aws_instance.server`. Do this before the running release reaches end of life (about 13 months after its release) |
@@ -207,8 +252,8 @@ aws ssm start-session --region us-east-1 --target <instance_id>
 The data volume has `prevent_destroy`, so `terraform destroy` stops with an error rather
 than delete the database. To really remove everything, delete that `lifecycle` block in
 `infra/aws/main.tf` first. Snapshots made by the policy are not deleted by Terraform;
-remove them in the EC2 console. Delete the three SSM parameters with
-`aws ssm delete-parameter`.
+remove them in the EC2 console. Delete the SSM parameters with
+`aws ssm delete-parameter`. The bucket must be emptied before Terraform can delete it.
 
 ## Limits
 

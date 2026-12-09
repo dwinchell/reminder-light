@@ -92,3 +92,9 @@ variable "app_password_parameter" {
   type        = string
   default     = "/reminder-light/app-password"
 }
+
+variable "vapid_key_parameter" {
+  description = "SSM Parameter Store name (SecureString) holding VAPID_PRIVATE_KEY (PEM) for push notifications. Optional: without it the server runs with push off."
+  type        = string
+  default     = "/reminder-light/vapid-private-key"
+}

@@ -19,12 +19,12 @@ output "instance_id" {
 }
 
 output "web_bucket" {
-  description = "GitHub repository variable WEB_BUCKET: where the deploy workflow uploads web/."
+  description = "GitHub repository variable WEB_BUCKET: where the deploy workflows upload web/ and the server."
   value       = aws_s3_bucket.web.bucket
 }
 
 output "deploy_role_arn" {
-  description = "GitHub repository variable AWS_DEPLOY_ROLE_ARN: the role the deploy workflow assumes."
+  description = "GitHub repository variable AWS_DEPLOY_ROLE_ARN: the role the deploy workflows assume."
   value       = aws_iam_role.deploy_web.arn
 }
 

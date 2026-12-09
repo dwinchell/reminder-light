@@ -82,4 +82,7 @@ export const api = {
   devices: async () => (await request("GET", "devices")).devices,
   approveDevice: (id, name) => request("POST", `devices/${encodeURIComponent(id)}/approve`, { name }),
   deleteDevice: (id) => request("DELETE", `devices/${encodeURIComponent(id)}`),
+  pushKey: () => request("GET", "push/key"),
+  putPush: (id, subscription) => request("PUT", `devices/${encodeURIComponent(id)}/push`, subscription),
+  deletePush: (id) => request("DELETE", `devices/${encodeURIComponent(id)}/push`),
 };
