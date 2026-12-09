@@ -17,9 +17,10 @@ Web app / scheduler  <--HTTPS-->  Arduino Nano ESP32  --  red LED, green LED, bu
    (source of truth)    polls status, confirms reminders
 ```
 
-> **Status (2026-12-09):** the firmware compiles; nothing has been tested on hardware
+> **Status (2026-12-09):** nothing has been tested on hardware
 > yet (parts are on order). The server is deployed on AWS with the first API; the server
-> code and the firmware now use the reminders API (tested in simulation, not deployed).
+> code and the firmware now use the reminders API (tested in simulation, not deployed;
+> the new firmware is not yet compiled for the board).
 > See [docs/status.md](docs/status.md).
 
 ## Quickstart (firmware)
