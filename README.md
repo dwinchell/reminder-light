@@ -60,7 +60,13 @@ ADMIN_TOKEN=... ENROLLMENT_TOKEN=... APP_PASSWORD=... python reminder_server.py
 | What is verified, open items | [docs/status.md](docs/status.md) |
 | Why things are the way they are | [docs/decisions/](docs/decisions/) |
 
-AI assistants: start with [CLAUDE.md](CLAUDE.md).
+## How this was built
+
+This project is co-developed with [Claude](https://claude.ai) (Anthropic's
+AI model) through Claude Code. Commits Claude wrote carry a
+`Co-authored-by: Claude ...` trailer, and pull requests it opened say so in
+the description. I review and merge every change. AI assistants working
+here should start with [CLAUDE.md](CLAUDE.md).
 
 ## License
 

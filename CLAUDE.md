@@ -25,6 +25,11 @@ Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
 - `docs/` - all documentation (see README for the index)
 
 ## Hard rules
+- Attribution: end every commit message with a blank line and
+  `Co-authored-by: Claude <model name> <noreply@anthropic.com>`, and end every
+  pull request description with
+  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+  Never rewrite or remove these lines from existing commits.
 - NEVER commit `secrets.h` or any real token, Wi-Fi password or server URL.
   `secrets.h` is gitignored; edit `secrets.h.example` for template changes.
 - The device is an HTTP **client**. It does not run a server (it sits behind a home
