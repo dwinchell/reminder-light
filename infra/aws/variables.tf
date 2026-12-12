@@ -69,6 +69,12 @@ variable "github_repository_id" {
   default     = 1488854254
 }
 
+variable "github_environment" {
+  description = "GitHub environment the deploy jobs run in. Only jobs in it may assume the deploy role."
+  type        = string
+  default     = "production"
+}
+
 variable "create_github_oidc_provider" {
   description = "Create the account's GitHub OIDC provider. Set false if the account already has one (an account can hold only one per URL)."
   type        = bool

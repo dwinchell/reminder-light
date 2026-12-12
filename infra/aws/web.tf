@@ -115,10 +115,13 @@ resource "aws_iam_role" "deploy_web" {
           "${local.github_oidc}:aud" = "sts.amazonaws.com"
           # Repositories created or renamed since 2026-07-15 get a sub with numeric ids
           # (repo:owner@<owner id>/name@<repo id>:...); older ones keep the plain form.
-          # Accept both, each pinned exactly to this repo's main branch.
+          # Accept both forms.
+          # Only jobs that run in the GitHub environment var.github_environment get a
+          # token with this sub. Protect that environment in GitHub (Settings,
+          # Environments): deployment branches = main only, and a required reviewer.
           "${local.github_oidc}:sub" = [
-            "repo:${var.github_repository}:ref:refs/heads/main",
-            "repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo_name}@${var.github_repository_id}:ref:refs/heads/main",
+            "repo:${var.github_repository}:environment:${var.github_environment}",
+            "repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo_name}@${var.github_repository_id}:environment:${var.github_environment}",
           ]
         }
       }
@@ -163,10 +166,11 @@ resource "aws_iam_role_policy" "deploy_web" {
         }
       },
       {
-        Sid      = "RunShellScriptDocument"
+        # Only the two fixed pull scripts, never an arbitrary shell command.
+        Sid      = "RunSyncDocuments"
         Effect   = "Allow"
         Action   = "ssm:SendCommand"
-        Resource = "arn:aws:ssm:${var.region}::document/AWS-RunShellScript"
+        Resource = [aws_ssm_document.sync_web.arn, aws_ssm_document.sync_server.arn]
       },
       {
         Sid      = "ReadCommandResult"
@@ -175,5 +179,37 @@ resource "aws_iam_role_policy" "deploy_web" {
         Resource = "*"
       },
     ]
+  })
+}
+
+# SSM documents that each run one fixed script and take no parameters, so the
+# deploy role can trigger a pull but cannot run any other command on the server.
+resource "aws_ssm_document" "sync_web" {
+  name            = "${var.name}-sync-web"
+  document_type   = "Command"
+  document_format = "JSON"
+  content = jsonencode({
+    schemaVersion = "2.2"
+    description   = "Pull the deployed web app from S3"
+    mainSteps = [{
+      action = "aws:runShellScript"
+      name   = "syncWeb"
+      inputs = { runCommand = ["/usr/local/bin/reminder-light-sync-web"] }
+    }]
+  })
+}
+
+resource "aws_ssm_document" "sync_server" {
+  name            = "${var.name}-sync-server"
+  document_type   = "Command"
+  document_format = "JSON"
+  content = jsonencode({
+    schemaVersion = "2.2"
+    description   = "Pull the deployed server from S3 and restart it"
+    mainSteps = [{
+      action = "aws:runShellScript"
+      name   = "syncServer"
+      inputs = { runCommand = ["/usr/local/bin/reminder-light-sync-server"] }
+    }]
   })
 }

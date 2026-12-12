@@ -191,7 +191,9 @@ for key in keys:
     relative = key[len(PREFIX):]
     if not relative or relative.endswith("/") or ".." in Path(relative).parts:
         continue
-    path = STAGING / relative
+    path = (STAGING / relative).resolve()
+    if not path.is_relative_to(STAGING.resolve()):
+        continue  # an absolute key (web//etc/...) would write outside the web folder
     path.parent.mkdir(parents=True, exist_ok=True)
     s3.download_file(BUCKET, key, str(path))
 if not (STAGING / "index.html").is_file():

@@ -32,3 +32,13 @@ output "region" {
   description = "GitHub repository variable AWS_REGION: the region the deploy workflow signs in to."
   value       = var.region
 }
+
+output "sync_web_document" {
+  description = "GitHub repository variable SYNC_WEB_DOCUMENT: the SSM document the web deploy runs."
+  value       = aws_ssm_document.sync_web.name
+}
+
+output "sync_server_document" {
+  description = "GitHub repository variable SYNC_SERVER_DOCUMENT: the SSM document the server deploy runs."
+  value       = aws_ssm_document.sync_server.name
+}

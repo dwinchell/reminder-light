@@ -19,8 +19,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Unit tests
@@ -32,6 +32,8 @@ jobs:
     # Only from main, and only once the infrastructure exists (the variables are set).
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
+    # The deploy role trusts only this environment (infra/aws/web.tf).
+    environment: production
     permissions:
       contents: read
       id-token: write # GitHub OIDC token for AWS; no AWS keys are stored
@@ -43,10 +45,11 @@ jobs:
       WEB_BUCKET: ${{ vars.WEB_BUCKET }}
       SERVER_NAME: ${{ vars.SERVER_NAME || 'reminder-light' }}
       SITE_URL: ${{ vars.SITE_URL }}
+      SSM_DOCUMENT: ${{ vars.SYNC_SERVER_DOCUMENT || 'reminder-light-sync-server' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -64,9 +67,8 @@ jobs:
             exit 1
           fi
           command=$(aws ssm send-command --instance-ids "$instance" \
-            --document-name AWS-RunShellScript \
+            --document-name "$SSM_DOCUMENT" \
             --comment "Deploy server ${GITHUB_SHA::7}" \
-            --parameters 'commands=["/usr/local/bin/reminder-light-sync-server"]' \
             --query Command.CommandId --output text)
           status=0
           aws ssm wait command-executed --command-id "$command" --instance-id "$instance" || status=$?
