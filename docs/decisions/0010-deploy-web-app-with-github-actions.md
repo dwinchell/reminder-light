@@ -18,6 +18,9 @@ files delivered by a pipeline, with Terraform only for infrastructure.
   2026-07-15 (this one included) an OIDC subject with numeric ids,
   `repo:dwinchell@<owner id>/reminder-light@<repo id>:ref:refs/heads/main`, so the
   role accepts that form and the older `repo:dwinchell/reminder-light:ref:refs/heads/main`.
+  (Changed 2026-12-11: the role now trusts the `production` environment instead of the
+  branch, and may run only two fixed SSM documents. See
+  [0012](0012-limit-what-a-deploy-can-run.md).)
 - Terraform creates the bucket, the OIDC provider and the roles, and nothing else for
   the web app.
 

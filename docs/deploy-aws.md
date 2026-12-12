@@ -147,11 +147,13 @@ a scheduler.
 ## Deploying code
 
 Terraform creates only the infrastructure: a private S3 bucket, the GitHub OIDC
-provider, a deploy role that only this repository's `main` branch can assume, and read
-access to the bucket for the instance. The code is deployed by two GitHub Actions
+provider, a deploy role that only deploy jobs in this repository's `production`
+environment can assume, two SSM documents that each run one fixed instance script, and
+read access to the bucket for the instance. The code is deployed by two GitHub Actions
 workflows, which store no AWS keys. Why:
 [decisions/0010-deploy-web-app-with-github-actions.md](decisions/0010-deploy-web-app-with-github-actions.md)
-and [decisions/0011-deploy-server-with-github-actions.md](decisions/0011-deploy-server-with-github-actions.md).
+[decisions/0011-deploy-server-with-github-actions.md](decisions/0011-deploy-server-with-github-actions.md)
+and [decisions/0012-limit-what-a-deploy-can-run.md](decisions/0012-limit-what-a-deploy-can-run.md).
 
 | Workflow | Runs on a push to `main` that changes | Uploads to | Instance script |
 |----------|---------------------------------------|------------|-----------------|
@@ -163,9 +165,9 @@ Each workflow:
 | Step | What happens |
 |------|--------------|
 | 1 | Unit tests (also on pull requests) |
-| 2 | Sign in to AWS as the deploy role, through GitHub OIDC |
+| 2 | Sign in to AWS as the deploy role, through GitHub OIDC, in the `production` environment |
 | 3 | Upload to S3 |
-| 4 | SSM Run Command on the instance tagged `Name = reminder-light` runs the instance script |
+| 4 | SSM Run Command on the instance tagged `Name = reminder-light` runs the workflow's SSM document (`reminder-light-sync-web` or `reminder-light-sync-server`), which runs only the instance script |
 | 5 | Check the site: the web app serves the new `sw.js`; the API answers |
 
 The instance also runs both scripts at first boot, so a replaced instance runs the last
@@ -179,8 +181,14 @@ takes a second or two.
    `create_github_oidc_provider = false` in `terraform.tfvars`.
 2. `terraform apply`. The boot script changed, so this replaces the instance once (a few
    minutes offline; data and IP carry over).
-3. Set the repository variables (Settings, Secrets and variables, Actions, Variables).
-   They are not secrets: the role can only be assumed from this repository's `main`.
+3. Create the GitHub environment `production` (Settings, Environments, New environment).
+   Under Deployment branches and tags, allow only `main`. Add yourself under Required
+   reviewers, so every deploy waits for your approval. Protect `main` too (Settings,
+   Branches), so nothing reaches it without a pull request. The deploy role trusts only
+   jobs that run in this environment.
+4. Set the repository variables (Settings, Secrets and variables, Actions, Variables).
+   They are not secrets: the role can only be assumed by a job in the `production`
+   environment.
    With the GitHub CLI, run these from `infra/aws`:
 
 | Variable | Value |
@@ -206,7 +214,12 @@ gh variable set AWS_REGION --body "$(terraform output -raw region)"
 gh variable set SITE_URL --body "$(terraform output -raw server_url)"
 ```
 
-4. Run both workflows once by hand: Actions, Server, Run workflow (on `main`), then the
+   `SYNC_WEB_DOCUMENT` and `SYNC_SERVER_DOCUMENT` are optional: the workflows default to
+   `reminder-light-sync-web` and `reminder-light-sync-server`, the names Terraform gives
+   the documents (`terraform output sync_web_document`, `sync_server_document`). Set them
+   only if you changed `name`.
+
+5. Run both workflows once by hand: Actions, Server, Run workflow (on `main`), then the
    same for Web app.
 
 Until `AWS_DEPLOY_ROLE_ARN` is set, the workflows only run the tests.
