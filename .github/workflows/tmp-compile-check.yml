@@ -1,0 +1,26 @@
+# Temporary: compiles the sketch for the board. This branch is deleted afterwards.
+name: tmp compile check
+on:
+  push:
+    branches: [tmp-compile-check]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          curl -fsSL https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Linux_64bit.tar.gz | tar xz arduino-cli
+          ./arduino-cli core update-index
+          ./arduino-cli core install arduino:esp32@2.0.18-arduino.5
+          cp arduino/ReminderLight/secrets.h.example arduino/ReminderLight/secrets.h
+          ./arduino-cli compile --warnings all --fqbn arduino:esp32:nano_nora arduino/ReminderLight 2>&1 | grep -v '/packages/' | tail -40
+          exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          cd ~/.arduino15/packages/arduino/hardware/esp32/*/
+          grep -n 'digitalRead\|digitalWrite\|pinMode' cores/esp32/io_pin_remap.h
+          sed -n '/D0 /,/D5 /p' variants/arduino_nano_nora/pins_arduino.h
+          grep -n 'attach_ms' libraries/Ticker/src/Ticker.h
+          grep -n 'returnError\|connect(' libraries/HTTPClient/src/HTTPClient.cpp | head -40
