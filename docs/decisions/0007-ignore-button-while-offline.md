@@ -1,6 +1,6 @@
 # 0007: Ignore the button while Wi-Fi is down
 
-Date: 2026-12-08. Status: accepted (for now).
+Date: 2026-12-08. Status: replaced by [0014](0014-one-led.md).
 
 ## Context
 While Wi-Fi is down, `connectWifi()` blocks for up to 20 s per attempt and blinks both

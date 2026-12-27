@@ -17,8 +17,7 @@ that date. Shipping and tax were not visible for the SparkFun cart. Not re-verif
 | Momentary pushbutton switch, 12mm square | COM-09190 | 1 | $0.75 |
 | **Listed items, before shipping and tax** | | | **$36.65** |
 
-Open item: the cart showed 2 resistors; raising it to 4 was discussed. Check the order
-confirmation email. The build needs 2.
+The build needs one LED and one resistor since 2026-12-27; the rest are spares.
 
 ## Enclosure (TRC Electronics)
 
