@@ -19,7 +19,8 @@ build/
 Thumbs.db
 .vscode/
 
-# Terraform (state can hold resource details; tfvars holds your domain)
+# Terraform lives in lab-infra now. Keep these: old state and tfvars may still sit in
+# infra/aws/ in your clone, and this repo is public.
 .terraform/
 *.tfstate
 *.tfstate.*

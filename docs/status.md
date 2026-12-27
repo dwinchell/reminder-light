@@ -2,6 +2,9 @@
 
 Last updated: 2026-12-11.
 
+Terraform moved to `dwinchell/lab-infra` on 2026-12-27. Entries below about `terraform`
+refer to the code as it was in `infra/aws/` here.
+
 ## Verified vs assumed
 
 | Item | State |
