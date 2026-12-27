@@ -16,7 +16,8 @@ Alternatives considered:
 ## Decision
 Run the server unchanged on a `t4g.micro` EC2 instance (Fedora 45 Cloud, arm64), behind
 Caddy for HTTPS with a Let's Encrypt certificate. Describe everything in Terraform in
-`infra/aws/`. Details: [../deploy-aws.md](../deploy-aws.md).
+`infra/aws/` (moved to lab-infra, see
+[0013](0013-infrastructure-in-lab-infra.md)). Details: [../deploy-aws.md](../deploy-aws.md).
 
 - The database and Caddy's certificates live on a separate EBS volume with daily
   snapshots, so the instance can be replaced freely.
