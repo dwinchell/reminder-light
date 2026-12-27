@@ -2,28 +2,28 @@
 
 A small desk light that shows a reminder state, driven by a web app over REST.
 
-| Status | Light | Meaning |
-|--------|-------|---------|
-| waiting | steady green | Nothing to do |
-| firing | blinking red | Do the thing now |
-| confirmed | blinking green | Already done |
+| Light | Meaning |
+|-------|---------|
+| Dark | Nothing to do |
+| Blinking evenly | A reminder is firing: do it now |
+| One short flash every 2 s | No connection: no Wi-Fi, or the server cannot be reached |
+| Three quick flashes every 2 s | The server answered with an error |
 
-Both LEDs blinking means an error; red and green in turn means pairing. Details:
-[docs/firmware.md](docs/firmware.md).
+Details: [docs/firmware.md](docs/firmware.md).
 
 A web app decides the state. An Arduino Nano ESP32 polls it over Wi-Fi and shows it.
-Pressing the button while red blinks confirms the reminder,
+Pressing the button while it blinks confirms the reminder,
 so the web app can track what got done.
 
 ```
-Web app / scheduler  <--HTTPS-->  Arduino Nano ESP32  --  red LED, green LED, button
+Web app / scheduler  <--HTTPS-->  Arduino Nano ESP32  --  LED, button
    (source of truth)    polls status, confirms reminders
 ```
 
 > **Status (2026-12-09):** nothing has been tested on hardware
 > yet (parts are on order). The server is deployed on AWS with the first API; the server
 > code and the firmware now use the reminders API (tested in simulation, not deployed;
-> the new firmware is not yet compiled for the board).
+> the firmware compiles for the board).
 > See [docs/status.md](docs/status.md).
 
 ## Quickstart (firmware)

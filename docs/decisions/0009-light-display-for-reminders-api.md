@@ -1,6 +1,6 @@
 # 0009: How the light shows the reminders API
 
-Date: 2026-12-09. Status: accepted, not tested on hardware.
+Date: 2026-12-09. Status: replaced by [0014](0014-one-led.md).
 
 ## Context
 The reminders API ([../api-v2.md](../api-v2.md)) returns an aggregate status (`waiting`,

@@ -31,7 +31,7 @@ import unittest
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from test_integration import CLAIM_MS, POLL_MS, RETRY_MS, Device, build_firmware
+from test_integration import CHECK_MS, Device, build_firmware
 
 LIVE = os.environ.get("SIM_LIVE_SERVER", "").strip().rstrip("/")
 MAC = "00000000000a"          # not a real ESP32 MAC; smoke_test.sh uses rl-000000000000
@@ -198,11 +198,11 @@ class LiveServerTest(unittest.TestCase):
         return lights.get(LIGHT_ID)
 
     def pair(self, dev: Device):
-        dev.run(100)                             # first claim: pending
+        dev.run(1_000)                           # first claim: pending
         self.assertEqual(self.light_on_server()["status"], "pending", dev.log())
         self.admin("POST", f"/api/devices/{LIGHT_ID}/approve", {"name": "sim live test"})
-        dev.run(CLAIM_MS + 100)                  # next claim: token, then a poll
-        self.assertIn("Paired: token stored", dev.log())
+        dev.run(CHECK_MS + 100)                  # next claim: token, then a status check
+        self.assertIn("Paired", dev.log())
         self.assertEqual(self.light_on_server()["status"], "approved")
 
     def add_reminder_next_minute(self) -> tuple[str, datetime]:
@@ -221,35 +221,30 @@ class LiveServerTest(unittest.TestCase):
 
     # ---- tests ----
 
-    def test_pairs_and_shows_waiting(self):
+    def test_pairs_and_stays_dark(self):
         dev = self.boot()
-        self.assertIn("No token: pairing", dev.log())
-        self.assertEqual(dev.pattern(3_000), "pairing")
         self.pair(dev)
-        dev.run(POLL_MS + 100)
+        dev.run(CHECK_MS + 100)
         self.assertGreaterEqual(dev.count("GET /api/status -> 200"), 2, dev.log())
-        self.assertEqual(dev.pattern(), "waiting", dev.log())
+        self.assertEqual(dev.pattern(), "off", dev.log())
 
-    def test_reminder_fires_and_offline_press_is_delivered(self):
+    def test_reminder_fires_and_is_confirmed_after_an_outage(self):
         dev = self.boot()
         self.pair(dev)
         rid, begin = self.add_reminder_next_minute()
         time.sleep(max(0.0, (begin - datetime.now(timezone.utc)).total_seconds()) + 2)
-        dev.run(POLL_MS + 100)
+        dev.run(CHECK_MS + 100)
         self.assertEqual(dev.pattern(), "firing", dev.log())
 
         self._stop_forwarder()                   # server unreachable from the board
         dev.press()
-        dev.run(2 * RETRY_MS + 100)
-        self.assertEqual(dev.pattern(), "error")
-        self.assertGreaterEqual(dev.count("Confirmation POST -> HTTP -1"), 2, dev.log())
+        self.assertEqual(dev.pattern(), "no connection", dev.log())
 
         self._start_forwarder()
-        dev.run(RETRY_MS + 100)
-        self.assertEqual(dev.count("Confirmation POST -> HTTP 200"), 1, dev.log())
-        self.assertIn("Confirmed: 1", dev.log())
-        dev.run(POLL_MS + 100)
-        self.assertEqual(dev.pattern(), "confirmed", dev.log())
+        dev.run(CHECK_MS + 100)
+        self.assertEqual(dev.pattern(), "firing", dev.log())
+        dev.press()
+        self.assertEqual(dev.pattern(), "off", dev.log())
 
         events = self.admin("GET", f"/api/events?reminder_id={rid}")["events"]
         conf = [e for e in events if e["type"] == "confirmation"]
@@ -260,17 +255,17 @@ class LiveServerTest(unittest.TestCase):
     def test_deleted_light_pairs_again(self):
         dev = self.boot()
         self.pair(dev)
-        claims = dev.count("POST /api/devices/claims -> 202")
+        claims = dev.count("/api/devices/claims -> HTTP 202")
         self.admin("DELETE", f"/api/devices/{LIGHT_ID}", expect=204)
-        dev.run(POLL_MS + 100)                   # 401: forget the token, claim again
-        self.assertIn("Token rejected (401)", dev.log())
-        self.assertEqual(dev.count("POST /api/devices/claims -> 202"), claims + 1, dev.log())
+        dev.run(2 * CHECK_MS + 100)              # 401: forget the token, then claim again
+        self.assertIn("Token rejected", dev.log())
+        self.assertGreater(dev.count("/api/devices/claims -> HTTP 202"), claims, dev.log())
         self.assertEqual(self.light_on_server()["status"], "pending")
 
     def test_wrong_enrollment_token(self):
         dev = self.boot(enrollment="not-the-enrollment-token")
-        dev.run(CLAIM_MS + 100)
-        self.assertGreaterEqual(dev.count("Claim refused, HTTP 401: check ENROLLMENT_TOKEN"), 2)
+        dev.run(CHECK_MS + 1_000)
+        self.assertGreaterEqual(dev.count("Check ENROLLMENT_TOKEN"), 2)
         self.assertIsNone(self.light_on_server())
 
 

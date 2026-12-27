@@ -6,16 +6,16 @@
 //   run <ms>          call loop() until the virtual clock has advanced <ms>
 //   button down|up    hold or release the button (active LOW, like INPUT_PULLUP)
 //   wifi down|up      take the network away or give it back
-//   trace on|off      print "[led] t=<ms> red=<0|1> green=<0|1>" whenever the LEDs
-//                     show something new (held for at least one delay()); "trace on"
-//                     also reports what they show at the next delay()
+//   latency <ms>      make every request take <ms> of virtual time (default 0)
+//   trace on|off      print "[led] t=<ms> on=<0|1>" whenever the LED changes; "trace on"
+//                     also reports what it shows now
 //   state             report only
 //   quit              exit
 //
-// Every command is answered with one line:  @ok t=<ms> red=<0|1> green=<0|1>
+// Every command is answered with one line:  @ok t=<ms> on=<0|1>
 // (unknown commands with "@err ..."). Anything else on stdout is the sketch's Serial
-// output or a "[sim] ..." log line. Time is virtual: only delay() advances millis(),
-// so a 10 s poll interval takes no real time; HTTP requests are real.
+// output or a "[sim] ..." log line. Time is virtual: only delay() and "latency" advance
+// millis(), so a 10 s poll interval takes no real time; HTTP requests are real.
 
 #include <cstdio>
 #include <cstdlib>
@@ -45,14 +45,14 @@ typedef int sock_t;
 #include "Arduino.h"
 #include "HTTPClient.h"
 #include "Preferences.h"
+#include "Ticker.h"
 #include "WiFi.h"
 
 // Provided by the sketch copy (setup/loop) and by the footer the build appends to it
 // (pin numbers, so they stay defined only in ReminderLight.ino).
 void setup();
 void loop();
-int sim_pin_red();
-int sim_pin_green();
+int sim_pin_led();
 int sim_pin_button();
 
 // ---- Output ----
@@ -81,25 +81,33 @@ static int g_level[64];
 static bool g_buttonDown = false;
 static bool g_trace = false;
 
-// Trace only LED states that last (are held across a delay), as a person would see them,
-// not the zero-time step between the two digitalWrite() calls in applyState().
-static int g_tracedRed = -1, g_tracedGreen = -1;
+static unsigned long g_latency = 0;
+static uint32_t g_tickMs = 0;
+static void (*g_tick)() = nullptr;
+
+void Ticker::attach_ms(uint32_t ms, void (*callback)()) {
+  g_tickMs = ms;
+  g_tick = callback;
+}
 
 unsigned long millis() { return g_now; }
 void delay(unsigned long ms) {
-  int red = g_level[sim_pin_red()], green = g_level[sim_pin_green()];
-  if (g_trace && (red != g_tracedRed || green != g_tracedGreen)) {
-    outLine("[led] t=" + std::to_string(g_now) + " red=" + std::to_string(red) +
-            " green=" + std::to_string(green));
-    g_tracedRed = red;
-    g_tracedGreen = green;
+  while (ms-- > 0) {
+    g_now++;
+    if (g_tick && g_now % g_tickMs == 0) g_tick();
   }
-  g_now += ms;
+}
+
+static void traceLed() {
+  outLine("[led] t=" + std::to_string(g_now) + " on=" + std::to_string(g_level[sim_pin_led()]));
 }
 
 void pinMode(uint8_t, uint8_t) {}
 void digitalWrite(uint8_t pin, uint8_t val) {
-  if (pin < 64) g_level[pin] = val ? HIGH : LOW;
+  if (pin >= 64) return;
+  bool changed = g_level[pin] != (val ? HIGH : LOW);
+  g_level[pin] = val ? HIGH : LOW;
+  if (g_trace && changed && pin == sim_pin_led()) traceLed();
 }
 int digitalRead(uint8_t pin) {
   if (pin == sim_pin_button()) return g_buttonDown ? LOW : HIGH;
@@ -228,6 +236,7 @@ static void setSocketTimeout(sock_t s, unsigned ms) {
 
 int HTTPClient::send(const char* method, const String* payload) {
   body_ = String();
+  delay(g_latency);
   int code = HTTPC_ERROR_CONNECTION_REFUSED;
   std::string what = std::string(method) + " " + path_;
 
@@ -309,8 +318,7 @@ int HTTPClient::send(const char* method, const String* payload) {
 // ---- Command loop ----
 
 static void reply() {
-  outLine("@ok t=" + std::to_string(g_now) + " red=" + std::to_string(g_level[sim_pin_red()]) +
-          " green=" + std::to_string(g_level[sim_pin_green()]));
+  outLine("@ok t=" + std::to_string(g_now) + " on=" + std::to_string(g_level[sim_pin_led()]));
 }
 
 int main() {
@@ -336,7 +344,9 @@ int main() {
       g_wifiUp = arg == "up";
     } else if (cmd == "trace" && (arg == "on" || arg == "off")) {
       g_trace = arg == "on";
-      g_tracedRed = g_tracedGreen = -1;   // the next delay() reports the current LEDs
+      if (g_trace) traceLed();
+    } else if (cmd == "latency") {
+      g_latency = strtoul(arg.c_str(), nullptr, 10);
     } else if (cmd == "state") {
     } else if (cmd == "quit") {
       break;

@@ -3,12 +3,12 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 // ---- Pins ----
-// Nano ESP32 D2..D4 map to GPIO5..GPIO7. The values only need to be distinct here.
+// Nano ESP32 D2 and D4 map to GPIO5 and GPIO7. The values only need to be distinct here.
 static const uint8_t D2 = 5;
-static const uint8_t D3 = 6;
 static const uint8_t D4 = 7;
 
 #define HIGH 1
@@ -21,7 +21,7 @@ void pinMode(uint8_t pin, uint8_t mode);
 void digitalWrite(uint8_t pin, uint8_t val);
 int digitalRead(uint8_t pin);
 
-// ---- Time (virtual clock: only delay() advances it) ----
+// ---- Time (virtual clock, see sim.cpp) ----
 unsigned long millis();
 void delay(unsigned long ms);
 

@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
-(steady green / blinking red / blinking green) fetched from a web app over REST, and confirms reminders with a button.
+on one LED (blinking = a reminder is firing), fetched from a web app over REST, and confirms reminders with a button.
 
 ## Read first
 - `docs/api-v2.md` and `docs/openapi.yaml` are the **contract** between device and
@@ -29,7 +29,7 @@ Desk reminder light: an Arduino Nano ESP32 shows the reminders' aggregate status
   `secrets.h` is gitignored; edit `secrets.h.example` for template changes.
 - The device is an HTTP **client**. It does not run a server (it sits behind a home
   router). See `docs/decisions/0001-device-is-a-client.md`.
-- Pins are defined once, in `ReminderLight.ino` (`PIN_RED`, `PIN_GREEN`, `PIN_BUTTON`)
+- Pins are defined once, in `ReminderLight.ino` (`PIN_LED`, `PIN_BUTTON`)
   and documented once, in `docs/hardware/wiring.md`. Keep them in sync.
 - Each fact lives in one doc. Link to it; do not copy it. Prices live only in
   `docs/hardware/bom.md`.
